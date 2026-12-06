@@ -1,0 +1,863 @@
+{
+  "openapi": "3.1.2",
+  "info": {
+    "title": "Live city guide cell",
+    "version": "0.1.0",
+    "description": "Aggregates live geocoding, weather, FX, places and landmark data. Results depend on upstream availability, indexed places and runtime configuration; no result count or completeness is guaranteed. Unknown business paths return 404 with ErrorBody."
+  },
+  "servers": [
+    {
+      "url": "..",
+      "description": "The current cell base, relative to /{space}/{cell}/_cell/openapi.json. Use the cell URL supplied by the user."
+    }
+  ],
+  "security": [
+    {
+      "CellsAccessSecret": []
+    }
+  ],
+  "paths": {
+    "/": {
+      "get": {
+        "operationId": "city_guide_root",
+        "summary": "Read city guide health/context at the cell root",
+        "description": "Returns local configuration/context without fetching upstreams. It does not prove upstream readiness. This health route does not reject other HTTP methods.",
+        "responses": {
+          "200": {
+            "description": "Business response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The private cell requires a valid scoped credential. Gateway errors have x-cells-error and x-request-id headers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other platform errors include resource limits, artifact failures and execution timeouts. They use name/message/data and x-cells-error; business responses retain their own status and body."
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "city_guide_health",
+        "summary": "Read city guide health/context",
+        "description": "Returns local configuration/context without fetching upstreams. It does not prove upstream readiness. This health route does not reject other HTTP methods.",
+        "responses": {
+          "200": {
+            "description": "Business response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The private cell requires a valid scoped credential. Gateway errors have x-cells-error and x-request-id headers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other platform errors include resource limits, artifact failures and execution timeouts. They use name/message/data and x-cells-error; business responses retain their own status and body."
+          }
+        }
+      }
+    },
+    "/search": {
+      "get": {
+        "operationId": "city_guide_search_query",
+        "summary": "Search city museums and parks with query parameters",
+        "description": "Calls live external HTTP services. Geocoding and at least the requested places category must succeed. Weather, FX and landmark failures allow partial success. total is the count after filtering/deduplication before offset/limit; returned equals items length. Empty items can be a successful search. Unknown input fields are ignored. Query values use raw strings; percent escapes and plus signs are decoded by the SDK. The first duplicate value is used. Request bodies are ignored by GET.",
+        "responses": {
+          "200": {
+            "description": "Business response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The private cell requires a valid scoped credential. Gateway errors have x-cells-error and x-request-id headers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other platform errors include resource limits, artifact failures and execution timeouts. They use name/message/data and x-cells-error; business responses retain their own status and body."
+          },
+          "400": {
+            "description": "Invalid parameter/JSON. The error field explains parsing or normalization failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Geocoding returned no city candidate.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "The /search handler accepts only GET and POST.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Required geocoding or places upstream failed. Optional weather/FX/landmark failures instead appear in a successful response upstreams object.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "city",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Raw city string; absent defaults to Tokyo. Trimmed empty returns 400."
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Raw keyword string; trimmed empty is absent. See SearchInput.q."
+          },
+          {
+            "name": "district",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Raw district filter string; trimmed empty is absent. See SearchInput.district."
+          },
+          {
+            "name": "max_distance_km",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Raw numeric string in kilometres. Empty/whitespace is absent; otherwise trim, parse as f64 and require finite and nonnegative."
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Raw category string; trim; empty/whitespace/absence means all. Other accepted normalized values: museum, park."
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Raw sort string; trim; empty/whitespace/absence means relevance. Other accepted normalized values: distance_asc, name_asc."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Raw unsigned integer string. Empty/whitespace/absence defaults to 10. Trim before parsing; clamp effective value to 1..50, including 0 -> 1 and 51 -> 50."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Raw unsigned integer string. Empty/whitespace/absence defaults to zero; trim before parsing."
+          }
+        ]
+      },
+      "post": {
+        "operationId": "city_guide_search_json",
+        "summary": "Search city museums and parks with JSON input",
+        "description": "Calls live external HTTP services. Geocoding and at least the requested places category must succeed. Weather, FX and landmark failures allow partial success. total is the count after filtering/deduplication before offset/limit; returned equals items length. Empty items can be a successful search. Unknown input fields are ignored. An empty request body is equivalent to {}. A JSON object is required when bytes are present; its optional fields may be null. Query parameters are ignored by POST.",
+        "responses": {
+          "200": {
+            "description": "Business response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The private cell requires a valid scoped credential. Gateway errors have x-cells-error and x-request-id headers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other platform errors include resource limits, artifact failures and execution timeouts. They use name/message/data and x-cells-error; business responses retain their own status and body."
+          },
+          "400": {
+            "description": "Invalid parameter/JSON. The error field explains parsing or normalization failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Geocoding returned no city candidate.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "The /search handler accepts only GET and POST.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Required geocoding or places upstream failed. Optional weather/FX/landmark failures instead appear in a successful response upstreams object.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchInput"
+              },
+              "examples": {
+                "tokyo": {
+                  "value": {
+                    "city": "Tokyo",
+                    "sort": "distance_asc",
+                    "limit": 5
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "CellsAccessSecret": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Cells-Access-Secret",
+        "description": "The example defaults to private. Supply a deployment-provided scoped credential via transport, never as a tool argument. Public deployments allow anonymous calls."
+      }
+    },
+    "schemas": {
+      "SearchInput": {
+        "type": "object",
+        "properties": {
+          "city": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "City name; null/absence defaults to Tokyo. Non-null input is trimmed and must be nonempty."
+          },
+          "q": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional place keyword; trim whitespace and treat empty as absent. Used for upstream search and local matching; non-ASCII place names already matched upstream are retained."
+          },
+          "district": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional district/locality/city/street substring, compared with ASCII case folding. Trimmed empty is absent."
+          },
+          "max_distance_km": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Optional finite nonnegative maximum distance from city center in kilometres; null means no distance filter."
+          },
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Trimmed all, museum or park. Null, absent or an empty/whitespace string means all. Other nonempty values return 400."
+          },
+          "sort": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Trimmed relevance, distance_asc or name_asc. Null, absent or an empty/whitespace string means relevance. Other nonempty values return 400."
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Unsigned platform-sized integer. Null/absence defaults to 10; accepted nonnegative values are clamped to an effective 1..50, so 0 becomes 1 and 51 becomes 50. There is no input maximum of 50."
+          },
+          "offset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Unsigned platform-sized integer; null/absence defaults to zero. Offset is applied after filtering and sorting."
+          }
+        },
+        "additionalProperties": true
+      },
+      "ResolvedCity": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "country_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "admin1": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "timezone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "latitude": {
+            "type": "number"
+          },
+          "longitude": {
+            "type": "number"
+          }
+        },
+        "additionalProperties": true,
+        "required": [
+          "name",
+          "country",
+          "country_code",
+          "admin1",
+          "timezone",
+          "latitude",
+          "longitude"
+        ]
+      },
+      "WeatherSnapshot": {
+        "type": "object",
+        "properties": {
+          "observed_at": {
+            "type": "string"
+          },
+          "temperature_c": {
+            "type": "number"
+          },
+          "apparent_temperature_c": {
+            "type": "number"
+          },
+          "relative_humidity_pct": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "wind_speed_kmh": {
+            "type": "number"
+          },
+          "weather_code": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "condition": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": true
+      },
+      "FxSnapshot": {
+        "type": "object",
+        "properties": {
+          "base": {
+            "type": "string"
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rates": {
+            "type": "object",
+            "properties": {
+              "CNY": {
+                "type": "number"
+              },
+              "EUR": {
+                "type": "number"
+              },
+              "GBP": {
+                "type": "number"
+              },
+              "JPY": {
+                "type": "number"
+              },
+              "KRW": {
+                "type": "number"
+              },
+              "SGD": {
+                "type": "number"
+              }
+            },
+            "additionalProperties": true
+          }
+        },
+        "additionalProperties": true,
+        "required": [
+          "base",
+          "date",
+          "rates"
+        ]
+      },
+      "NearestLandmark": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "distance_km": {
+            "type": "number"
+          }
+        },
+        "additionalProperties": true,
+        "required": [
+          "title",
+          "source",
+          "distance_km"
+        ]
+      },
+      "PlaceItem": {
+        "type": "object",
+        "properties": {
+          "osm_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "district": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "city": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "country_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "postcode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "latitude": {
+            "type": "number"
+          },
+          "longitude": {
+            "type": "number"
+          },
+          "distance_km": {
+            "type": "number"
+          },
+          "nearest_landmark": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NearestLandmark"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "relevance_score": {
+            "type": "number"
+          }
+        },
+        "additionalProperties": true,
+        "required": [
+          "osm_id",
+          "name",
+          "category",
+          "address",
+          "district",
+          "city",
+          "country",
+          "country_code",
+          "postcode",
+          "latitude",
+          "longitude",
+          "distance_km",
+          "nearest_landmark",
+          "relevance_score"
+        ]
+      },
+      "UpstreamStatus": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "error": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": true,
+        "required": [
+          "ok"
+        ]
+      },
+      "UpstreamsSummary": {
+        "type": "object",
+        "properties": {
+          "geocode": {
+            "$ref": "#/components/schemas/UpstreamStatus"
+          },
+          "fx": {
+            "$ref": "#/components/schemas/UpstreamStatus"
+          },
+          "weather": {
+            "$ref": "#/components/schemas/UpstreamStatus"
+          },
+          "museums": {
+            "$ref": "#/components/schemas/UpstreamStatus"
+          },
+          "parks": {
+            "$ref": "#/components/schemas/UpstreamStatus"
+          },
+          "landmarks": {
+            "$ref": "#/components/schemas/UpstreamStatus"
+          }
+        },
+        "additionalProperties": true
+      },
+      "FiltersSummary": {
+        "type": "object",
+        "properties": {
+          "city": {
+            "type": "string"
+          },
+          "q": {
+            "type": "string"
+          },
+          "district": {
+            "type": "string"
+          },
+          "max_distance_km": {
+            "type": "number"
+          },
+          "category": {
+            "type": "string"
+          },
+          "sort": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": true,
+        "required": [
+          "city",
+          "category",
+          "sort"
+        ]
+      },
+      "HealthResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "cell": {
+            "type": "string"
+          },
+          "abi": {
+            "type": "string"
+          },
+          "upstream_mode": {
+            "type": "string"
+          },
+          "env_tag": {
+            "type": "string"
+          },
+          "space": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "request_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": true,
+        "required": [
+          "status",
+          "cell",
+          "abi",
+          "upstream_mode",
+          "space",
+          "request_id"
+        ]
+      },
+      "SearchResponse": {
+        "type": "object",
+        "properties": {
+          "cell": {
+            "type": "string"
+          },
+          "abi": {
+            "type": "string"
+          },
+          "upstream_mode": {
+            "type": "string"
+          },
+          "env_tag": {
+            "type": "string"
+          },
+          "space": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "request_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "city": {
+            "$ref": "#/components/schemas/ResolvedCity"
+          },
+          "weather": {
+            "$ref": "#/components/schemas/WeatherSnapshot"
+          },
+          "fx": {
+            "$ref": "#/components/schemas/FxSnapshot"
+          },
+          "upstreams": {
+            "$ref": "#/components/schemas/UpstreamsSummary"
+          },
+          "filters": {
+            "$ref": "#/components/schemas/FiltersSummary"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "returned": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaceItem"
+            }
+          }
+        },
+        "additionalProperties": true,
+        "required": [
+          "cell",
+          "abi",
+          "upstream_mode",
+          "space",
+          "request_id",
+          "city",
+          "upstreams",
+          "filters",
+          "total",
+          "returned",
+          "offset",
+          "limit",
+          "items"
+        ]
+      },
+      "ErrorBody": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "upstreams": {
+            "$ref": "#/components/schemas/UpstreamsSummary"
+          }
+        },
+        "additionalProperties": true,
+        "required": [
+          "error"
+        ]
+      },
+      "GatewayError": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {}
+        },
+        "additionalProperties": true,
+        "required": [
+          "name",
+          "message",
+          "data"
+        ]
+      }
+    }
+  }
+}

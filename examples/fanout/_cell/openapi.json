@@ -1,0 +1,365 @@
+{
+  "openapi": "3.1.2",
+  "info": {
+    "title": "Concurrent HTTP fanout cell",
+    "version": "0.1.0",
+    "description": "Fetch public HTTP/HTTPS URLs concurrently or individually. Calls create outbound network traffic. SDK/runtime outbound policy and execution budgets still apply. Unknown business paths return 404 with ErrorBody. Described methods are conventional because the handler dispatches by path only."
+  },
+  "servers": [
+    {
+      "url": "..",
+      "description": "The current cell base, relative to /{space}/{cell}/_cell/openapi.json. Use the cell URL supplied by the user."
+    }
+  ],
+  "security": [
+    {
+      "CellsAccessSecret": []
+    }
+  ],
+  "paths": {
+    "/fanout": {
+      "post": {
+        "operationId": "fanout_urls",
+        "summary": "Fetch URL targets concurrently in input order",
+        "description": "The handler does not enforce a method; these are conventional calls. Unknown JSON fields are ignored. Outbound non-2xx responses set ok=false with status/body; network, timeout or policy failures have null status/body and error_kind/error. Business HTTP 200 does not imply every upstream succeeded. A configured PROXY_TOKEN may be sent to the proxy or directly to targets, so use only destinations authorized by the user. urls is required; timeout_ms accepts u64; use_proxy accepts a JSON boolean.",
+        "responses": {
+          "200": {
+            "description": "Business response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FanoutResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The private cell requires a valid scoped credential. Gateway errors have x-cells-error and x-request-id headers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other platform errors include resource limits, artifact failures and execution timeouts. They use name/message/data and x-cells-error; business responses retain their own status and body."
+          },
+          "400": {
+            "description": "Invalid JSON or an incompatible/missing FanoutInput field.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FanoutInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/fetch": {
+      "get": {
+        "operationId": "fetch_url_query",
+        "summary": "Fetch a URL using query parameters",
+        "description": "The handler does not enforce a method; these are conventional calls. Unknown JSON fields are ignored. Outbound non-2xx responses set ok=false with status/body; network, timeout or policy failures have null status/body and error_kind/error. Business HTTP 200 does not imply every upstream succeeded. A valid JSON body takes precedence over all query fields. With no valid body, query url is required. A malformed bare query pair encountered before url may make extraction fail. This endpoint performs a direct GET and does not attach the fanout proxy token.",
+        "responses": {
+          "200": {
+            "description": "Business response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The private cell requires a valid scoped credential. Gateway errors have x-cells-error and x-request-id headers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other platform errors include resource limits, artifact failures and execution timeouts. They use name/message/data and x-cells-error; business responses retain their own status and body."
+          },
+          "400": {
+            "description": "Neither a valid FetchInput body nor a usable query url was found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Required when no valid FetchInput JSON body is supplied; percent escapes are decoded, plus signs remain literal plus signs."
+          },
+          {
+            "name": "timeout_ms",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Raw u64 string. Invalid values silently leave timeout unset; no whitespace trim is performed."
+          }
+        ]
+      },
+      "post": {
+        "operationId": "fetch_url_json",
+        "summary": "Fetch a URL using JSON input, with query fallback",
+        "description": "The handler does not enforce a method; these are conventional calls. Unknown JSON fields are ignored. Outbound non-2xx responses set ok=false with status/body; network, timeout or policy failures have null status/body and error_kind/error. Business HTTP 200 does not imply every upstream succeeded. Valid FetchInput JSON takes precedence; absent or invalid JSON falls back to query url/timeout_ms. This endpoint performs a direct GET without proxy routing or proxy token.",
+        "responses": {
+          "200": {
+            "description": "Business response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The private cell requires a valid scoped credential. Gateway errors have x-cells-error and x-request-id headers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other platform errors include resource limits, artifact failures and execution timeouts. They use name/message/data and x-cells-error; business responses retain their own status and body."
+          },
+          "400": {
+            "description": "Neither a valid FetchInput body nor a usable query url was found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Required when no valid FetchInput JSON body is supplied; percent escapes are decoded, plus signs remain literal plus signs."
+          },
+          {
+            "name": "timeout_ms",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Raw u64 string. Invalid values silently leave timeout unset; no whitespace trim is performed."
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "Any JSON value can be supplied because invalid FetchInput falls back to query url. A valid FetchInput object has a required string url and an optional unsigned timeout_ms. See components/schemas/FetchInput."
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "CellsAccessSecret": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Cells-Access-Secret",
+        "description": "The example defaults to private. Supply a deployment-provided scoped credential via transport, never as a tool argument. Public deployments allow anonymous calls."
+      }
+    },
+    "schemas": {
+      "FanoutInput": {
+        "type": "object",
+        "properties": {
+          "urls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Required ordered target URL strings. Empty and duplicate lists/items are not prevalidated; outbound errors become per-item results."
+          },
+          "use_proxy": {
+            "type": "boolean",
+            "default": false,
+            "description": "Uses configured proxy only when true and PROXY_BASE_URL is nonempty; otherwise requests targets directly."
+          },
+          "timeout_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Optional unsigned 64-bit timeout in milliseconds, including zero; null/absence leaves the SDK timeout unset."
+          }
+        },
+        "additionalProperties": true,
+        "required": [
+          "urls"
+        ]
+      },
+      "FetchInput": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Target URL string. Invalid or blocked destinations are reported as ItemResult errors."
+          },
+          "timeout_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Optional unsigned 64-bit timeout in milliseconds, including zero; null/absence leaves the SDK timeout unset."
+          }
+        },
+        "additionalProperties": true,
+        "required": [
+          "url"
+        ]
+      },
+      "ItemResult": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "body": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error_kind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": true,
+        "required": [
+          "url",
+          "ok",
+          "status",
+          "body",
+          "error_kind",
+          "error"
+        ]
+      },
+      "FanoutResponse": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "proxy_used": {
+            "type": "boolean"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemResult"
+            }
+          }
+        },
+        "additionalProperties": true,
+        "required": [
+          "count",
+          "proxy_used",
+          "results"
+        ]
+      },
+      "ErrorBody": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": true,
+        "required": [
+          "error"
+        ]
+      },
+      "GatewayError": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {}
+        },
+        "additionalProperties": true,
+        "required": [
+          "name",
+          "message",
+          "data"
+        ]
+      }
+    }
+  }
+}

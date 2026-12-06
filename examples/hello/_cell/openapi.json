@@ -1,0 +1,406 @@
+{
+  "openapi": "3.1.2",
+  "info": {
+    "title": "Hello cell",
+    "version": "0.1.0",
+    "description": "A stateless hello, echo and status demonstration. Paths are method agnostic; conventional methods are listed. Unknown business paths return 404 with StatusResponse. The entire /_cell/ subtree is platform reserved."
+  },
+  "servers": [
+    {
+      "url": "..",
+      "description": "The current cell base, relative to /{space}/{cell}/_cell/openapi.json. Use the cell URL supplied by the user."
+    }
+  ],
+  "security": [
+    {
+      "CellsAccessSecret": []
+    }
+  ],
+  "paths": {
+    "/": {
+      "get": {
+        "operationId": "hello_root",
+        "summary": "Read the hello message at the cell root",
+        "description": "The handler matches the path and does not reject other HTTP methods. The method shown here is the conventional call, not an exhaustive restriction.",
+        "responses": {
+          "200": {
+            "description": "Business response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HelloResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The private cell requires a valid scoped credential. Gateway errors have x-cells-error and x-request-id headers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other platform errors include resource limits, artifact failures and execution timeouts. They use name/message/data and x-cells-error; business responses retain their own status and body."
+          }
+        }
+      }
+    },
+    "/hello": {
+      "get": {
+        "operationId": "hello_message",
+        "summary": "Read the hello message",
+        "description": "The handler matches the path and does not reject other HTTP methods. The method shown here is the conventional call, not an exhaustive restriction.",
+        "responses": {
+          "200": {
+            "description": "Business response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HelloResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The private cell requires a valid scoped credential. Gateway errors have x-cells-error and x-request-id headers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other platform errors include resource limits, artifact failures and execution timeouts. They use name/message/data and x-cells-error; business responses retain their own status and body."
+          }
+        }
+      }
+    },
+    "/echo": {
+      "get": {
+        "operationId": "hello_echo_get",
+        "summary": "Inspect a request and safe demo context",
+        "description": "The handler matches the path and does not reject other HTTP methods. The method shown here is the conventional call, not an exhaustive restriction. Arbitrary query parameters are echoed in the raw query and are otherwise ignored.",
+        "responses": {
+          "200": {
+            "description": "Business response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EchoResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The private cell requires a valid scoped credential. Gateway errors have x-cells-error and x-request-id headers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other platform errors include resource limits, artifact failures and execution timeouts. They use name/message/data and x-cells-error; business responses retain their own status and body."
+          }
+        },
+        "parameters": [
+          {
+            "name": "message",
+            "in": "query",
+            "required": false,
+            "description": "An example query value; arbitrary query names are accepted by HTTP and simply echoed.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "hello_echo_post",
+        "summary": "Echo JSON or raw text request bytes",
+        "description": "The handler matches the path and does not reject other HTTP methods. The method shown here is the conventional call, not an exhaustive restriction. The response body field contains raw request text, not a parsed JSON value.",
+        "responses": {
+          "200": {
+            "description": "Business response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EchoResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The private cell requires a valid scoped credential. Gateway errors have x-cells-error and x-request-id headers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Other platform errors include resource limits, artifact failures and execution timeouts. They use name/message/data and x-cells-error; business responses retain their own status and body."
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {},
+              "examples": {
+                "object": {
+                  "value": {
+                    "message": "hello"
+                  }
+                }
+              }
+            },
+            "text/plain": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/status/{code}": {
+      "get": {
+        "operationId": "hello_status",
+        "summary": "Return a requested HTTP status",
+        "description": "The handler matches the path and does not reject other HTTP methods. The method shown here is the conventional call, not an exhaustive restriction. The suffix is parsed as u16; values in 100..599 are used, otherwise status 400 is returned. This includes nonnumeric and out-of-range strings. HTTP transport may suppress a body for some statuses.",
+        "responses": {
+          "200": {
+            "description": "Business response.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The private cell requires a valid scoped credential. Gateway errors have x-cells-error and x-request-id headers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayError"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The requested status in 100..599, or 400 when parsing/range validation fails. Unknown routes return 404 with the same body shape.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusResponse"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "418"
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "CellsAccessSecret": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Cells-Access-Secret",
+        "description": "The example defaults to private. Supply a deployment-provided scoped credential via transport, never as a tool argument. Public deployments allow anonymous calls."
+      }
+    },
+    "schemas": {
+      "HelloResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "space": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cell": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "request_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": true,
+        "required": [
+          "message",
+          "path",
+          "space",
+          "cell",
+          "request_id"
+        ]
+      },
+      "EchoResponse": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "query": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path_with_query": {
+            "type": "string"
+          },
+          "space": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cell": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "request_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "forwarded_prefix": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "env_cells_space": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "env_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "env": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "Only GREETING and DEFAULT_LOCALE are echoed; request parameters cannot select other environment variables."
+          },
+          "headers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "UTF-8 request headers visible to the guest, after platform credential stripping and trusted context injection."
+          },
+          "body": {
+            "type": "string",
+            "description": "Request bytes decoded as UTF-8 with replacement for invalid sequences."
+          }
+        },
+        "additionalProperties": true,
+        "required": [
+          "method",
+          "path",
+          "query",
+          "path_with_query",
+          "space",
+          "cell",
+          "request_id",
+          "forwarded_prefix",
+          "env_cells_space",
+          "env_count",
+          "headers",
+          "body"
+        ]
+      },
+      "StatusResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "integer",
+            "minimum": 100
+          },
+          "source": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": true,
+        "required": [
+          "status",
+          "source",
+          "path"
+        ]
+      },
+      "GatewayError": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {}
+        },
+        "additionalProperties": true,
+        "required": [
+          "name",
+          "message",
+          "data"
+        ]
+      }
+    }
+  }
+}
