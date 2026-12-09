@@ -502,7 +502,7 @@ cell --json space list --page-index 0 --page-size 20 --order-by name.asc
 
 云端命令的 `--json` 输出原始结构化成功结果, 失败通过 stderr 和非零退出码报告, 包含服务端机器错误码和可关联的 `x-request-id`. 资源列表使用 `page_index`、`page_size` 与有序 `order_by` (`<column>.<asc|desc>`, 多项逗号分隔或重复参数), 返回 `items/page_index/page_size/total_pages/total_items`; 允许的排序字段由对应接口决定. 日志使用独立的时间窗口与游标契约. CLI 子命令帮助提供完整参数.
 
-部署后按返回的正式地址验证业务 HTTP、`/_cell/openapi.json`、`/_cell/skill.zip` 与 `/_cell/mcp`, 再按用户授权完成后续操作. 官方云平台的轻量资源操作也提供 [Platform MCP](https://api.cell.cool/mcp); 制品上传通过 `cell deploy` 或发布 HTTP 接口完成.
+部署后按返回的正式地址验证业务 HTTP、`/_cell/openapi.json`、`/_cell/skill.zip` 与 `/_cell/mcp`, 再按用户授权完成后续操作. 官方云平台的轻量资源操作也提供 [Platform MCP](https://api.cell.cool/mcp), 服务名为 `cell`: `initialize` 响应的 `serverInfo.name` 与 `server/discover` 响应的 `_meta["io.modelcontextprotocol/serverInfo"].name` 使用同一名称, `version` 为 API 包版本. 制品上传通过 `cell deploy` 或发布 HTTP 接口完成.
 
 ## 业务运行契约
 

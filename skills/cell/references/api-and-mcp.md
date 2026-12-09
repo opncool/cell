@@ -32,6 +32,8 @@ Stateless Streamable HTTP JSON-RPC 2.0 (`MCP-Protocol-Version: 2025-11-25` or `2
 
 Send `Content-Type: application/json` with the Bearer token. `initialize` negotiates `2025-11-25`; clients using `2026-07-28` use `server/discover` with that protocol version.
 
+The service name is `cell`: `initialize` returns it in `result.serverInfo.name`, and `server/discover` returns it in `result._meta["io.modelcontextprotocol/serverInfo"].name`. Both identities report the API package version in `version`.
+
 - Spaces: `space_list`, `space_create`
 - Cells: `cell_list`, `cell_get`, `cell_create`, `cell_rollback`, `cell_update_settings`, `cell_delete`
 - Env/Secrets: `env_list`, `env_set`, `env_delete`
