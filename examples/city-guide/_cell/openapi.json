@@ -13,7 +13,7 @@
   ],
   "security": [
     {
-      "CellsAccessSecret": []
+      "CellAccessSecret": []
     }
   ],
   "paths": {
@@ -34,7 +34,7 @@
             }
           },
           "401": {
-            "description": "The private cell requires a valid scoped credential. Gateway errors have x-cells-error and x-request-id headers.",
+            "description": "The private cell requires a valid scoped credential. Gateway errors have x-cell-error and x-request-id headers.",
             "content": {
               "application/json": {
                 "schema": {
@@ -44,7 +44,7 @@
             }
           },
           "default": {
-            "description": "Other platform errors include resource limits, artifact failures and execution timeouts. They use name/message/data and x-cells-error; business responses retain their own status and body."
+            "description": "Other platform errors include resource limits, artifact failures and execution timeouts. They use name/message/data and x-cell-error; business responses retain their own status and body."
           }
         }
       }
@@ -66,7 +66,7 @@
             }
           },
           "401": {
-            "description": "The private cell requires a valid scoped credential. Gateway errors have x-cells-error and x-request-id headers.",
+            "description": "The private cell requires a valid scoped credential. Gateway errors have x-cell-error and x-request-id headers.",
             "content": {
               "application/json": {
                 "schema": {
@@ -76,7 +76,7 @@
             }
           },
           "default": {
-            "description": "Other platform errors include resource limits, artifact failures and execution timeouts. They use name/message/data and x-cells-error; business responses retain their own status and body."
+            "description": "Other platform errors include resource limits, artifact failures and execution timeouts. They use name/message/data and x-cell-error; business responses retain their own status and body."
           }
         }
       }
@@ -98,7 +98,7 @@
             }
           },
           "401": {
-            "description": "The private cell requires a valid scoped credential. Gateway errors have x-cells-error and x-request-id headers.",
+            "description": "The private cell requires a valid scoped credential. Gateway errors have x-cell-error and x-request-id headers.",
             "content": {
               "application/json": {
                 "schema": {
@@ -108,7 +108,7 @@
             }
           },
           "default": {
-            "description": "Other platform errors include resource limits, artifact failures and execution timeouts. They use name/message/data and x-cells-error; business responses retain their own status and body."
+            "description": "Other platform errors include resource limits, artifact failures and execution timeouts. They use name/message/data and x-cell-error; business responses retain their own status and body."
           },
           "400": {
             "description": "Invalid parameter/JSON. The error field explains parsing or normalization failure.",
@@ -242,7 +242,7 @@
             }
           },
           "401": {
-            "description": "The private cell requires a valid scoped credential. Gateway errors have x-cells-error and x-request-id headers.",
+            "description": "The private cell requires a valid scoped credential. Gateway errors have x-cell-error and x-request-id headers.",
             "content": {
               "application/json": {
                 "schema": {
@@ -252,7 +252,7 @@
             }
           },
           "default": {
-            "description": "Other platform errors include resource limits, artifact failures and execution timeouts. They use name/message/data and x-cells-error; business responses retain their own status and body."
+            "description": "Other platform errors include resource limits, artifact failures and execution timeouts. They use name/message/data and x-cell-error; business responses retain their own status and body."
           },
           "400": {
             "description": "Invalid parameter/JSON. The error field explains parsing or normalization failure.",
@@ -319,10 +319,10 @@
   },
   "components": {
     "securitySchemes": {
-      "CellsAccessSecret": {
+      "CellAccessSecret": {
         "type": "apiKey",
         "in": "header",
-        "name": "X-Cells-Access-Secret",
+        "name": "X-Cell-Access-Secret",
         "description": "The example defaults to private. Supply a deployment-provided scoped credential via transport, never as a tool argument. Public deployments allow anonymous calls."
       }
     },

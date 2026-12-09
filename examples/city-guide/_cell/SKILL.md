@@ -5,7 +5,7 @@ description: Call the Cell live city guide to find museums and parks for a city,
 
 # City guide cell
 
-Use the cell base URL supplied by the user or current task. The interface is at `<cell-base>/_cell/openapi.json` and MCP is at `<cell-base>/_cell/mcp`. The example defaults to private: send an available scoped `X-Cells-Access-Secret` in the HTTP transport header for business or tool calls. Descriptions and MCP discovery are public. Credentials are not tool arguments, and this example name does not identify a deployment host.
+Use the cell base URL supplied by the user or current task. The interface is at `<cell-base>/_cell/openapi.json` and MCP is at `<cell-base>/_cell/mcp`. The example defaults to private: send an available scoped `X-Cell-Access-Secret` in the HTTP transport header for business or tool calls. Descriptions and MCP discovery are public. Credentials are not tool arguments, and this example name does not identify a deployment host.
 
 Search through `POST /search` using `city_guide_search_json`, for example `{"body":{"city":"Tokyo","category":"museum","sort":"distance_asc","limit":5}}`. The equivalent GET operation is `city_guide_search_query` with query strings, such as `{"query":{"city":"Tokyo","category":"museum","sort":"distance_asc","limit":"5"}}`. POST ignores query fields; GET ignores the request body. POST accepts an empty body or an object, ignores unknown fields, and permits null optional fields.
 
@@ -26,4 +26,4 @@ The cell contacts live geocoding, weather, FX, places and landmark services. Geo
 
 Results deduplicate nearby records, enrich places with their nearest available landmark, apply filters/ranking, and then apply offset/limit. `total` is the filtered count before pagination, `returned` is `items.length`, and `limit` is the effective clamped value. Empty `items` is a successful empty search when required upstreams succeeded. Non-ASCII place names already matched by the upstream are retained even when an ASCII-style keyword check would not match them locally.
 
-`GET /health` (`city_guide_health`) and `GET /` (`city_guide_root`) return local configuration/context without contacting upstreams; they do not establish upstream readiness. Health routes do not restrict the method. The gateway's `x-cells-error` distinguishes platform failures from business errors, and `x-request-id` correlates diagnostics.
+`GET /health` (`city_guide_health`) and `GET /` (`city_guide_root`) return local configuration/context without contacting upstreams; they do not establish upstream readiness. Health routes do not restrict the method. The gateway's `x-cell-error` distinguishes platform failures from business errors, and `x-request-id` correlates diagnostics.

@@ -26,7 +26,7 @@ test:
 	cargo test --manifest-path $(CITY_GUIDE_MANIFEST)
 
 verify: build-examples test
-	python3 scripts/sync-developer-docs.py --check
+	python3 scripts/dev/sync-developer-docs.py --check
 	cargo fmt --manifest-path crates/cell-sdk/Cargo.toml -- --check
 	cargo fmt --manifest-path $(HELLO_MANIFEST) -- --check
 	cargo fmt --manifest-path $(FANOUT_MANIFEST) -- --check

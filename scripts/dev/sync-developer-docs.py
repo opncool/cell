@@ -6,10 +6,10 @@ from pathlib import Path
 import sys
 
 
-ROOT = Path(__file__).resolve().parent.parent
-SOURCE = ROOT / "docs/cell-development.md"
-TARGET = ROOT / "skills/cell-development/references/development.md"
-HEADER = "<!-- Generated from docs/cell-development.md by scripts/sync-developer-docs.py. Edit the source handbook. -->\n\n"
+ROOT = Path(__file__).resolve().parents[2]
+SOURCE = ROOT / "docs/development.md"
+TARGET = ROOT / "skills/cell/references/development.md"
+HEADER = "<!-- Generated from docs/development.md by scripts/dev/sync-developer-docs.py. Edit the source handbook. -->\n\n"
 
 
 def main():
@@ -22,11 +22,11 @@ def main():
     if args.write:
         TARGET.parent.mkdir(parents=True, exist_ok=True)
         TARGET.write_text(expected, encoding="utf-8")
-        print("updated skills/cell-development/references/development.md")
+        print("updated skills/cell/references/development.md")
         return 0
     if not TARGET.is_file() or TARGET.read_text(encoding="utf-8") != expected:
         print(
-            "bundled handbook is out of date; run python3 scripts/sync-developer-docs.py --write",
+            "bundled handbook is out of date; run python3 scripts/dev/sync-developer-docs.py --write",
             file=sys.stderr,
         )
         return 1

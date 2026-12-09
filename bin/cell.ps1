@@ -7,10 +7,10 @@ $forwardedArguments = @($args)
 $temporary = $null
 
 # Current installer names take precedence over legacy overrides.
-$binaryOverride = if ($env:CELL_BIN) { $env:CELL_BIN } else { $env:CELLS_BIN }
-$versionOverride = if ($env:CELL_VERSION) { $env:CELL_VERSION } else { $env:CELLS_VERSION }
-$cacheOverride = if ($env:CELL_CACHE_DIR) { $env:CELL_CACHE_DIR } else { $env:CELLS_CACHE_DIR }
-$downloadBaseOverride = if ($env:CELL_DOWNLOAD_BASE_URL) { $env:CELL_DOWNLOAD_BASE_URL } else { $env:CELLS_DOWNLOAD_BASE_URL }
+$binaryOverride = $env:CELL_BIN
+$versionOverride = $env:CELL_VERSION
+$cacheOverride = $env:CELL_CACHE_DIR
+$downloadBaseOverride = $env:CELL_DOWNLOAD_BASE_URL
 
 function Quote-NativeArgument([string] $Value) {
     # Windows CommandLineToArgvW quoting, including empty arguments and trailing backslashes.

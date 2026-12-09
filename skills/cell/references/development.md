@@ -1,12 +1,10 @@
-<!-- Generated from docs/cell-development.md by scripts/sync-developer-docs.py. Edit the source handbook. -->
+<!-- Generated from docs/development.md by scripts/dev/sync-developer-docs.py. Edit the source handbook. -->
 
 # Cell 开发手册
 
-Cell 用 Rust 和 WebAssembly 开发独立、无状态的 HTTP cell. `cell` 提供项目初始化 (`init`)、本地开发 (`dev`)、请求与 MCP 验证 (`invoke`)、打包 (`pack`) 和配置 Schema (`schema`). 开发与打包需要 Rust/Cargo, 开发套件中的 SDK、示例和预编译工具足以完成业务开发与排错.
+Cell 是公开开发套件, 用 Rust 和 WebAssembly 开发独立、无状态的 HTTP cell, 同时承载官方云平台的客户端能力. `cell` 统一提供项目初始化 (`init`)、本地开发 (`dev`)、请求与 MCP 验证 (`invoke`)、打包 (`pack`)、配置 Schema (`schema`) 和官方云平台的发布与管理. 开发与打包需要 Rust/Cargo; 仅使用平台管理与已打包制品发布时不需要 Rust 工具链.
 
-本手册的单 Cell 自描述机制及统一的 `_cell/` 源目录已实现, 尚未发行. 历史发行与平台验收结论保持其原有范围.
-
-公开仓 `opncool/cell` 已重建, 新名称的 SDK 标签和 CLI 发行物尚待发布. 下方 GitHub 安装与 Git 依赖示例以该仓实际发布为前提; 发布前使用维护者提供的开发套件及同版本程序, 用 `CELL_BIN` 指定程序路径.
+公开开发套件与 SDK 从 [opncool/cell](https://github.com/opncool/cell) 获取, CLI 从同仓 [Releases](https://github.com/opncool/cell/releases) 下载. 本手册对应 `v0.6.0`, 描述统一 Cell 首版契约; 实际发行与已验证平台以 Release 说明为准. 包装器按套件 `VERSION` 获取并校验程序; 已有同版本程序可通过 `CELL_BIN` 指定路径.
 
 ## 开发环境与平台
 
@@ -20,9 +18,7 @@ Cell 用 Rust 和 WebAssembly 开发独立、无状态的 HTTP cell. `cell` 提�
 | Windows x64 原生 | `bin/cell.ps1`, `windows-x86_64` | MSVC Rust 工具链, [Microsoft C++ Build Tools](https://learn.microsoft.com/windows/dev-environment/rust/setup) 的 C++ 桌面开发工作负载与 Windows SDK |
 | Windows WSL2 x64 | WSL2 内使用 Linux 入口与 `linux-x86_64` | Linux Rust 工具链与该发行版编译工具 |
 
-macOS/Linux 开发路径已有历史验收, 新名称的 CLI 制品尚待发行. Windows 原生适配与打包入口已实现, Windows/WSL2 实机验收仍待完成;
-实际可下载目标以当前版本的 Release 与 `SHA256SUMS` 为准. 不同架构的程序不能混用; macOS Intel、Windows ARM 和 Linux ARM64 尚无本套件的预编译开发程序.
-Windows 原生验收基线为 Windows 11 x64 与系统 .NET Framework 4.8 或更新版本; 其他 Windows 版本的兼容性按后续实测记录.
+发行目标为 macOS ARM64、Linux x64 和原生 Windows x64. WSL2 使用 Linux 入口和 Linux 工具链. 当前首版的各平台验证状态以对应发行记录为准; 历史版本的实机验收不替代本次候选的验证. 不同架构的程序不能混用; 可下载目标由 Release 与 `SHA256SUMS` 决定.
 
 共同依赖:
 
@@ -46,8 +42,8 @@ rustup target add wasm32-wasip2
 ```
 
 PowerShell 包装器校验 ZIP 的 SHA-256、程序身份和版本, 在本地缓存对应 digest 的程序及许可通知,
-并保留参数、输出和退出码. 环境覆盖项与 Shell 入口相同: `CELL_BIN`、`CELL_VERSION`、`CELL_CACHE_DIR` 和 `CELL_DOWNLOAD_BASE_URL`. 兼容对应的旧 `CELLS_*` 安装覆盖项; 同时设置时以 `CELL_*` 为准.
-尚未发行的 Windows 候选可由维护者提供同版本 `cell.exe`, 通过 `$env:CELL_BIN` 指向它验证; 无对应制品时包装器会明确报错.
+并保留参数、输出和退出码. 环境覆盖项与 Shell 入口相同: `CELL_BIN`、`CELL_VERSION`、`CELL_CACHE_DIR` 和 `CELL_DOWNLOAD_BASE_URL`. 安装覆盖项只使用上述 Cell 名称.
+使用已有同版本 `cell.exe` 时可通过 `$env:CELL_BIN` 指定路径; 无对应制品时包装器会明确报错.
 
 如果当前会话的脚本执行策略阻止运行, 可在审阅本仓脚本后仅为这次进程指定策略:
 
@@ -64,6 +60,7 @@ PowerShell 中环境变量使用 `$env:NAME = 'value'`, 调用包含空格的程
 PowerShell 的 `wsl --list --verbose` 可查看发行版是否使用版本 2, `wsl` 可进入 Linux Shell.
 随后在 WSL2 内安装 Linux Rust 工具链, 将项目放在 Linux 用户目录中, 按下文 Linux 命令克隆并开发.
 构建、CLI、Cargo 依赖和项目路径保持在同一个开发环境内; WSL2 使用 Linux 程序, 原生 PowerShell 使用 Windows 程序.
+在 WSL2 启动开发会话后, Windows 可通过 `http://localhost:<实际端口>` 访问服务; 受保护业务接口仍需要相应凭据. 跨系统 localhost 访问与无凭据请求返回 `401` 由相应平台验收确认.
 
 ### 上手完成的判断
 
@@ -135,7 +132,7 @@ edition = "2024"
 crate-type = ["cdylib"]
 
 [dependencies]
-cell-sdk = { git = "https://github.com/opncool/cell.git", tag = "v0.5.0" }
+cell-sdk = { git = "https://github.com/opncool/cell.git", tag = "v0.6.0" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
@@ -211,7 +208,7 @@ _cell/
 
 `_cell/` 是该 cell 自描述资源的唯一源目录, 整体入库和交付. `_cell/SKILL.md` 是唯一调用 Skill 主文件, 使用带 `name`、`description` 的 Markdown frontmatter; Skill 身份取自 `name`, 源目录 `_cell` 只承担资源容器职责, 不需要与 Skill 名称相同. 目录可按任务需要附带资源, 所有内容均按公开资源维护, 真实机密不进入其中. 本地构建、打包和运行不读取旧 `api/` 或 Cell 调用 `skills/<skill-name>/` 布局.
 
-这里的调用 Skill 面向接口使用者, 描述用途、输入准备、调用与结果含义, 使用无真实机密的示例; 指导实现业务的平台 `skills/cell-development/` 开发 Skill 保持原有位置和职责. 运行时将 `_cell/` 内的全部资源 (包括 `SKILL.md`、`openapi.json` 及随包资源) 按归档根目录结构生成确定性 `/_cell/skill.zip`, 保留相对引用与脚本执行位, 并通过 `/.well-known/agent-skills/index.json` (Agent Skills Discovery v0.2.0) 暴露名称、描述、相对归档地址与 SHA-256 摘要, 供标准客户端 (如 `npx skills add <cell-base>` 或 `npx skills add <cell-base>/_cell/skill.zip`) 直接安装.
+这里的调用 Skill 面向接口使用者, 描述用途、输入准备、调用与结果含义, 使用无真实机密的示例; 指导开发与发布的统一 `skills/cell/` Skill 提供实现任务所需的领域知识. 运行时将 `_cell/` 内的全部资源 (包括 `SKILL.md`、`openapi.json` 及随包资源) 按归档根目录结构生成确定性 `/_cell/skill.zip`, 保留相对引用与脚本执行位, 并通过 `/.well-known/agent-skills/index.json` (Agent Skills Discovery v0.2.0) 暴露名称、描述、相对归档地址与 SHA-256 摘要, 供标准客户端 (如 `npx skills add <cell-base>` 或 `npx skills add <cell-base>/_cell/skill.zip`) 直接安装.
 
 ### 正式地址与权限
 
@@ -228,7 +225,7 @@ _cell/
 
 正式 URL 均附加在当前 cell 基址后, 静态资源与 `_cell/` 源目录一一对应, `mcp`、`skill.zip` 与 `/.well-known/agent-skills/index.json` 由运行时提供. 描述不硬编码本机端口、部署域名或其他环境的 cell 地址; 调用方使用用户给出的目标入口. Skill 内按标准相对路径引用随包资源, 正式主文件的 URL 与归档内路径均可自然解析到对应资源. `SKILL.md`、`openapi.json` 按各自格式校验, `_cell/mcp` 与 `_cell/skill.zip` 为虚拟入口, 源目录不得提供同名静态文件. `/_cell` 及 `/_cell/` 子树、以及 `/.well-known/agent-skills` 及 `/.well-known/agent-skills/` 子树由平台保留 (不影响 `/.well-known/` 下的其他业务路径), 包括未知路径和未支持方法, 均不交给业务 handler.
 
-静态描述、Skill 归档、Discovery 索引、MCP 初始化和工具发现公开访问, private cell 也无需提供调用凭据来发现或安装接口 Skill. 这些请求不执行业务、不创建 Wasm 实例, 不依赖业务环境机密. 实际 `tools/call` 每次采用与目标 HTTP 业务相同的身份范围、鉴权、资源限制与执行语义; private cell 需要有效的 `X-Cells-Access-Secret`, public cell 可匿名调用. 凭据放在 MCP HTTP 请求头中, 不放入工具参数, 不写进公开描述和示例. 匿名发现不授予业务调用权限.
+静态描述、Skill 归档、Discovery 索引、MCP 初始化和工具发现公开访问, private cell 也无需提供调用凭据来发现或安装接口 Skill. 这些请求不执行业务、不创建 Wasm 实例, 不依赖业务环境机密. 实际 `tools/call` 每次采用与目标 HTTP 业务相同的身份范围、鉴权、资源限制与执行语义; private cell 需要有效的 `X-Cell-Access-Secret`, public cell 可匿名调用. 凭据放在 MCP HTTP 请求头中, 不放入工具参数, 不写进公开描述和示例. 匿名发现不授予业务调用权限.
 
 `cell.json` 可设置:
 
@@ -347,11 +344,11 @@ Mcp-Method: server/discover
 
 例如, `cell.json` 已声明 `GREETING` 时, 可在项目 `.env` 写入 `GREETING=hello locally`, 或在当前终端设置 `GREETING` 覆盖它. 业务凭据通过声明在 `secrets` 中的名称从 `.env` 或进程环境读取. `.env` 与宿主进程环境中未声明的变量都会安全忽略, 不注入业务, 因此多个项目可以使用含有其他服务变量的环境文件.
 
-项目配置中的变量名符合 `[A-Za-z_][A-Za-z0-9_]*`. `CELLS_` 前缀由运行环境保留,
-其中 `CELLS_SPACE_SECRET` 可显式声明, 其他保留变量不能在 `env` 或 `secrets` 中声明.
-需要 Space 级访问能力的业务应将 `CELLS_SPACE_SECRET` 放入 `secrets`, 由本地环境或
+项目配置中的变量名符合 `[A-Za-z_][A-Za-z0-9_]*`. `CELL_` 前缀由运行环境保留,
+其中 `CELL_SPACE_SECRET` 可显式声明, 其他保留变量不能在 `env` 或 `secrets` 中声明.
+需要 Space 级访问能力的业务应将 `CELL_SPACE_SECRET` 放入 `secrets`, 由本地环境或
 私有部署配置提供; 获得此值意味着获得对应 Space 权限. 未声明的变量不会注入业务.
-运行环境提供 `CELLS_SPACE`, 并在配置了 cell 调用密钥时提供 `CELLS_SECRET`; 不将这些值写入响应或日志.
+运行环境提供 `CELL_SPACE`, 并在配置了 cell 调用密钥时提供 `CELL_SECRET`; 不将这些值写入响应或日志.
 
 `cell dev` 自动将 `/.env` 和 `/.cell/` 加入项目 `.gitignore`. `.env`、业务凭据、私有 curl 配置不得提交代码仓, 机密值不得出现在打包制品、错误响应或日志中. 本地调用鉴权由 CLI 管理, 与业务 `secrets` 变量分开.
 
@@ -429,11 +426,85 @@ cell schema --output cell.schema.json
 
 开发套件未安装到 `PATH` 时, 将这里的 `cell` 替换为 `"$CELL_REPO/bin/cell"`. `--manifest-dir` 默认当前目录, `--cell` 可覆盖本次 cell 名称. `dev` 默认监听回环地址, 显式 `--bind` 可选择用于局域网预览的监听地址. 默认 `.env` 可缺省, 显式选择的环境文件应存在. `--env-file` 的相对路径以业务项目目录为基准; `--output` 的相对路径以执行命令时的工作目录为基准.
 
-`invoke` 的显式远程调用凭据使用 `CELL_ACCESS_SECRET`, 同时兼容旧 `CELLS_ACCESS_SECRET` 后备; 两者同时设置时以新名称为准.
+`invoke` 的显式远程调用凭据使用 `CELL_ACCESS_SECRET`.
 
-`invoke` 展示状态码、耗时、`x-cells-error` (平台错误标识) 与 `x-request-id`, 并格式化 JSON 响应; `--json` 输出结构化结果便于脚本或 Agent 判断. 网络失败、平台错误 (`x-cells-error`) 或 MCP 协议/工具错误 (`isError`) 时退出码为非 0; 普通业务非 2xx 默认返回 0, 加 `--fail` 时返回非 0.
+`invoke` 展示状态码、耗时、`x-cell-error` (平台错误标识) 与 `x-request-id`, 并格式化 JSON 响应; `--json` 输出结构化结果便于脚本或 Agent 判断. 网络失败、平台错误 (`x-cell-error`) 或 MCP 协议/工具错误 (`isError`) 时退出码为非 0; 普通业务非 2xx 默认返回 0, 加 `--fail` 时返回非 0.
 
 `pack` 默认输出业务项目 `.cell/artifacts/<name>.tar.gz`, 包含 `cell.json`、`module.wasm` 和完整的 `_cell/` 公开资源目录. 其中保留机密变量名, 不读取或装入本地机密值. 这是业务开发制品; 单独导出可安装调用 Skill 时才按 frontmatter 名称封装目录. 制品是独立于当前 dev 会话的开发输出, 不调用模型补齐描述.
+
+## 官方云平台发布与管理
+
+Cell 的官方云平台官网为 [cell.cool](https://cell.cool/), 控制面 API 默认为 `https://api.cell.cool`. 使用统一 `cell` 程序完成本地开发、打包、云端发布与线上管理. 客户端通过公开 HTTP API 使用平台, 平台的账号、配额、制品存储和部署由服务端负责.
+
+### 登录与配置
+
+云端命令使用平台签发的 Bearer API Token. `cell login` 校验已有 Token 并保存本地配置, 当前没有浏览器登录或 Device Flow. 可以由进程环境注入 `CELL_TOKEN`, 再执行:
+
+```sh
+cell login
+cell me
+```
+
+`CELL_TOKEN` 是平台管理凭据; `CELL_ACCESS_SECRET` 是 `cell invoke` 调用受保护业务接口的凭据, 两者用途不同. 本地 `init/dev/invoke/pack/schema` 不读取平台配置, 不需要云端 Token.
+
+| 设置 | 显式参数 | 环境变量 |
+| --- | --- | --- |
+| 控制面地址 | `--api-url` | `CELL_API_URL` |
+| 管理 Token | `--token` | `CELL_TOKEN` |
+| CLI 配置文件 | `--config` | `CELL_CONFIG` |
+
+地址与 Token 按非空显式参数、对应 `CELL_*` 环境变量、保存配置的顺序选择; 地址最终默认 `https://api.cell.cool`. 空串或纯空白的环境值视为未配置. CLI 只读取本首版定义的环境名称与 `cell` 用户配置路径.
+
+配置文件选择显式 `--config` 或 `CELL_CONFIG`; 默认使用 `$XDG_CONFIG_HOME/cell/config.json`. 未设置 XDG 时, macOS/Linux 使用 `$HOME/.config/cell/config.json`; 原生 Windows 优先使用 `%APPDATA%/cell/config.json`, 再选择 `%USERPROFILE%/.config/cell/config.json` 或 `HOME` 对应的 `.config` 目录. 登录保存 API 地址和 Token; Unix 配置文件权限为 `0600`. 不将该配置文件放入业务仓库或开发制品.
+
+### 从本地制品发布
+
+本地先通过业务测试和实际 HTTP/MCP 调用验证; 结束开发会话后打包. 以下 `alpha`、`hello` 为示例名称:
+
+```sh
+cell pack --output hello.tar.gz
+cell space create alpha
+cell deploy --space alpha --cell hello hello.tar.gz
+cell cell get --space alpha hello
+```
+
+`deploy` 将 `cell pack` 的 `.tar.gz` 直接流式上传, 创建不可变版本, 默认切换生效版本; 平台不接收源码构建任务. 输出包含版本、业务 URL、MCP 地址及 `missing_secrets` 提示. `--no-activate` 只上传并验证版本, 暂不切换流量; `--idempotency-key` 可关联同一次发布的安全重试; `--source-meta` 可传不含机密的 JSON 元信息.
+
+Space 与 Cell 使用 DNS 安全的小写名称, 需要对应 Token scope 和可用配额. 新建 Space 或 Cell 时, 平台只返回一次初始调用凭据, 交由目标环境的机密管理机制保存. 默认 private Cell 的业务调用需要 `X-Cell-Access-Secret`; 公开描述和 MCP 发现可匿名使用, 工具执行继续按业务鉴权检查.
+
+需要首次上线前配置机密时, 可先创建 Cell:
+
+```sh
+cell cell create --space alpha hello
+printf '%s' "$API_KEY" | cell env set --space alpha --cell hello API_KEY --value-stdin
+cell deploy --space alpha --cell hello hello.tar.gz
+```
+
+`API_KEY` 由当前进程的机密来源提供. Space 共享变量省略 `--cell`, Cell 级变量覆盖同名 Space 变量. `env list` 仅显示元信息, 不回显明文; `--public` 表示普通配置, 存储仍加密. 代码发版与机密更新分别生效, 轮换机密无需重新打包代码.
+
+### 管理命令
+
+| 命令 | 作用 |
+| --- | --- |
+| `login` / `me` | 校验并保存 Token, 查看账号、Token、配额与用量 |
+| `token list/create/revoke` | 管理可限制 Space、scope 与有效期的平台 Token |
+| `space list/create/get` | 认领、查询 Space 与资源配额 |
+| `space suspend/resume/audit/rotate-secret` | 停服、恢复、查询操作审计与轮换 Space 凭据 |
+| `cell list/create/get/update/delete` | 管理托管 Cell, 调整访问、CORS、自描述隐藏和启用状态 |
+| `deploy` / `releases list` / `rollback` | 发布、查看版本与切回历史版本 |
+| `env list/set/delete` | 管理 Space 或 Cell 的配置及机密 |
+| `secret rotate` | 轮换 Space 或 Cell 的业务调用凭据 |
+| `logs` | 按时间、`request_id` 和游标查询运行日志, 依赖平台日志后端 |
+
+```sh
+cell releases list --space alpha --cell hello
+cell rollback --space alpha --cell hello --version 1
+cell --json space list --page-index 0 --page-size 20 --order-by name.asc
+```
+
+云端命令的 `--json` 输出原始结构化成功结果, 失败通过 stderr 和非零退出码报告, 包含服务端机器错误码和可关联的 `x-request-id`. 资源列表使用 `page_index`、`page_size` 与有序 `order_by` (`<column>.<asc|desc>`, 多项逗号分隔或重复参数), 返回 `items/page_index/page_size/total_pages/total_items`; 允许的排序字段由对应接口决定. 日志使用独立的时间窗口与游标契约. CLI 子命令帮助提供完整参数.
+
+部署后按返回的正式地址验证业务 HTTP、`/_cell/openapi.json`、`/_cell/skill.zip` 与 `/_cell/mcp`, 再按用户授权完成后续操作. 官方云平台的轻量资源操作也提供 [Platform MCP](https://api.cell.cool/mcp); 制品上传通过 `cell deploy` 或发布 HTTP 接口完成.
 
 ## 业务运行契约
 
@@ -443,7 +514,7 @@ cell schema --output cell.schema.json
 - 请求级、用户级与机密数据只保留在请求处理范围内, 不进入跨请求可变全局状态. 配置和凭据逐请求读取, 使相同代码可在两种执行模式下保持一致行为.
 - 使用 SDK 的异步出站与等待能力. 依赖原生系统线程或 Socket 的库不能直接用于该 Wasm 目标; 阻塞休眠与无法由运行环境驱动的永不就绪 Future 不适用于此异步入口.
 - 出站 HTTP/HTTPS 默认允许公网访问; 本机回环、私网和云元数据受访问边界限制. 为上游设置超时, 对失败进行业务降级; 本地 mock 按需使用命令中的回环放行参数.
-- 私有调用凭据通过 `X-Cells-Access-Secret` 提交, 由请求接入层校验后剥离, 业务不读取入站凭据. `req.space()` 与 `req.cell()` 表示目标业务路由, 不表示调用者身份. 业务错误自行返回 HTTP 状态和响应体, 不伪造保留的 `x-cells-error` 响应头.
+- 私有调用凭据通过 `X-Cell-Access-Secret` 提交, 由请求接入层校验后剥离, 业务不读取入站凭据. `req.space()` 与 `req.cell()` 表示目标业务路由, 不表示调用者身份. 业务错误自行返回 HTTP 状态和响应体, 不伪造保留的 `x-cell-error` 响应头.
 
 ### 常用 SDK
 
@@ -488,4 +559,4 @@ let results = http::send_all(requests).await;
 | `502 EXECUTION_FAILED` | 业务 panic、内存超限或不受支持的异步操作 |
 | `504 EXECUTION_TIMEOUT` | 纯计算预算、慢上游请求与总耗时配额 |
 
-运行环境产生的错误带 `x-cells-error` 和 `x-request-id`, 响应为 `{ "name", "message", "data" }`. 诊断时使用错误码与请求 ID, 保持机密值不进入日志和反馈材料.
+运行环境产生的错误带 `x-cell-error` 和 `x-request-id`, 响应为 `{ "name", "message", "data" }`. 诊断时使用错误码与请求 ID, 保持机密值不进入日志和反馈材料.

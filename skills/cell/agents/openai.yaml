@@ -1,0 +1,4 @@
+interface:
+  display_name: "cell"
+  short_description: "Develop and publish Rust Wasm HTTP and MCP services"
+  default_prompt: "使用 $cell 开发、验证和打包 Cell 服务, 并按任务授权完成官方云平台发布和真实调用验证."

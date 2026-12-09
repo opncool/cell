@@ -1,14 +1,7 @@
-# Cell development
+# Cell development and publishing
 
-Help the user build and verify a Cell on their current machine. The shared development contract is
-[docs/cell-development.md](docs/cell-development.md); it describes supported platforms, toolchain
-requirements, environment inputs, the SDK and the expected development results.
+Help the user develop, verify and publish a Cell using the unified `cell` executable. The shared contract is [docs/development.md](docs/development.md); it describes supported environments, project configuration, the SDK, local development and the official cloud platform.
 
-Inspect the user's platform and existing tools, then choose a suitable documented setup path.
-Windows offers native PowerShell and WSL2. Use the native CLI for the environment that actually
-builds and runs the project. Keep the SDK and CLI versions aligned.
+Inspect the actual platform, installed tools and release capabilities, then choose a documented setup path. Native Windows uses PowerShell and the Windows toolchain; WSL2 uses Linux. Keep CLI and SDK versions aligned, and use the resolved CLI path when the toolkit and business project are in different directories.
 
-Use the handbook and the optional [Cell skill](skills/cell-development/SKILL.md) as reference.
-Verify work through relevant business tests and actual local HTTP calls, including configuration
-and authentication when they are involved. Keep credentials out of source control and artifacts.
-Report required user actions, failed prerequisites and any platform behavior that remains unverified.
+Use the handbook and optional [Cell skill](skills/cell/SKILL.md) as references. Verify relevant business behavior through tests and actual HTTP/MCP calls. Keep platform Tokens and runtime access secrets separate, and keep all credentials out of source control, artifacts and public descriptions. Report required user actions, failed prerequisites and any behavior that remains unverified.

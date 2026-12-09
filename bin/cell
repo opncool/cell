@@ -1,11 +1,11 @@
 #!/bin/sh
 set -eu
 
-# Prefer current names while accepting existing installer overrides.
-CELL_BIN="${CELL_BIN:-${CELLS_BIN:-}}"
-CELL_VERSION="${CELL_VERSION:-${CELLS_VERSION:-}}"
-CELL_CACHE_DIR="${CELL_CACHE_DIR:-${CELLS_CACHE_DIR:-}}"
-CELL_DOWNLOAD_BASE_URL="${CELL_DOWNLOAD_BASE_URL:-${CELLS_DOWNLOAD_BASE_URL:-}}"
+# Installer inputs use the Cell names.
+CELL_BIN="${CELL_BIN:-}"
+CELL_VERSION="${CELL_VERSION:-}"
+CELL_CACHE_DIR="${CELL_CACHE_DIR:-}"
+CELL_DOWNLOAD_BASE_URL="${CELL_DOWNLOAD_BASE_URL:-}"
 
 # Lightweight wrapper for the cell CLI.
 # Downloads the matching release binary into .local/bin/ (git-ignored) on first use,
@@ -14,7 +14,7 @@ CELL_DOWNLOAD_BASE_URL="${CELL_DOWNLOAD_BASE_URL:-${CELLS_DOWNLOAD_BASE_URL:-}}"
 #
 # Environment overrides:
 #   CELL_BIN                 Use an existing local cell binary directly
-#   CELL_VERSION             Override version from VERSION file (e.g. v0.5.0)
+#   CELL_VERSION             Override version from VERSION file (e.g. v0.6.0)
 #   CELL_CACHE_DIR           Override binary cache root (default: <repo>/.local/bin)
 #   CELL_DOWNLOAD_BASE_URL   Override download base URL (default: GitHub Releases)
 

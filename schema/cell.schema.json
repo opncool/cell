@@ -181,7 +181,7 @@
   "$defs": {
     "environmentName": {
       "type": "string",
-      "pattern": "^(?:CELLS_SPACE_SECRET|(?!CELLS_)[A-Za-z_][A-Za-z0-9_]*)$"
+      "pattern": "^(?:CELL_SPACE_SECRET|(?!CELL_)[A-Za-z_][A-Za-z0-9_]*)$"
     }
   }
 }

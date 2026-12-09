@@ -143,14 +143,14 @@ impl Request {
         self.header("x-request-id")
     }
 
-    /// Trusted gateway-injected `x-cells-space`.
+    /// Trusted gateway-injected `x-cell-space`.
     pub fn space(&self) -> Option<&str> {
-        self.header("x-cells-space")
+        self.header("x-cell-space")
     }
 
-    /// Trusted gateway-injected `x-cells-cell`.
+    /// Trusted gateway-injected `x-cell-cell`.
     pub fn cell(&self) -> Option<&str> {
-        self.header("x-cells-cell")
+        self.header("x-cell-cell")
     }
 
     /// Trusted gateway-injected `x-forwarded-prefix`.
@@ -217,8 +217,8 @@ mod tests {
     fn request_splits_path_and_query_and_reads_trusted_headers() {
         let mut headers = Headers::new();
         headers.set("x-request-id", b"req-1".to_vec());
-        headers.set("x-cells-space", b"demo".to_vec());
-        headers.set("x-cells-cell", b"hello".to_vec());
+        headers.set("x-cell-space", b"demo".to_vec());
+        headers.set("x-cell-cell", b"hello".to_vec());
         headers.set("x-forwarded-prefix", b"/demo/hello".to_vec());
 
         let req = Request::new(
@@ -245,7 +245,7 @@ mod tests {
     #[test]
     fn cell_identity_does_not_use_the_retired_header() {
         let mut headers = Headers::new();
-        headers.set("x-cells-service", b"old-identity".to_vec());
+        headers.set("x-cell-service", b"old-identity".to_vec());
         let request = Request::new(Method::Get, "/", None, None, headers, Vec::new());
         assert_eq!(request.cell(), None);
     }

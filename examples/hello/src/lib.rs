@@ -30,7 +30,7 @@ struct EchoBody<'a> {
     cell: Option<&'a str>,
     forwarded_prefix: Option<&'a str>,
     request_id: Option<&'a str>,
-    env_cells_space: Option<String>,
+    env_cell_space: Option<String>,
     env_count: usize,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     env: BTreeMap<String, Option<String>>,
@@ -83,7 +83,7 @@ async fn handle(req: Request) -> Response {
                     cell: req.cell(),
                     forwarded_prefix: req.forwarded_prefix(),
                     request_id: req.request_id(),
-                    env_cells_space: std::env::var("CELLS_SPACE").ok(),
+                    env_cell_space: std::env::var("CELL_SPACE").ok(),
                     env_count: std::env::vars_os().count(),
                     env,
                     headers,
@@ -130,8 +130,8 @@ mod tests {
     #[test]
     fn hello_and_echo_and_status_routes_work() {
         let mut headers = Headers::new();
-        headers.set("x-cells-space", b"demo".to_vec());
-        headers.set("x-cells-cell", b"hello".to_vec());
+        headers.set("x-cell-space", b"demo".to_vec());
+        headers.set("x-cell-cell", b"hello".to_vec());
         headers.set("x-request-id", b"req-1".to_vec());
 
         let hello_resp = futures::executor::block_on(handle(Request::new(
@@ -177,7 +177,7 @@ mod tests {
     fn echo_query_cannot_select_secret_environment_variables() {
         let response = futures::executor::block_on(handle(Request::new(
             Method::Get,
-            "/echo?env=CELLS_SECRET,TOKEN,HOME",
+            "/echo?env=CELL_SECRET,TOKEN,HOME",
             None,
             None,
             Headers::new(),
@@ -189,7 +189,7 @@ mod tests {
         assert_eq!(displayed.len(), 2);
         assert!(displayed.contains_key("GREETING"));
         assert!(displayed.contains_key("DEFAULT_LOCALE"));
-        for key in ["CELLS_SECRET", "TOKEN", "HOME"] {
+        for key in ["CELL_SECRET", "TOKEN", "HOME"] {
             assert!(!displayed.contains_key(key));
         }
     }
