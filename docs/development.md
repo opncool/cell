@@ -1,8 +1,8 @@
 # Cell 开发手册
 
-Cell 是公开开发套件, 用 Rust 和 WebAssembly 开发独立、无状态的 HTTP cell, 同时承载官方云平台的客户端能力. `cell` 统一提供项目初始化 (`init`)、本地开发 (`dev`)、请求与 MCP 验证 (`invoke`)、打包 (`pack`)、配置 Schema (`schema`) 和官方云平台的发布与管理. 开发与打包需要 Rust/Cargo; 仅使用平台管理与已打包制品发布时不需要 Rust 工具链.
+Cell 是面向开发者与 AI Agent 的开发套件, 用 Rust 和 WebAssembly 开发独立、无状态的 HTTP/MCP 服务, 也可连接官方云平台发布和管理服务. `cell` 统一提供项目初始化 (`init`)、本地开发 (`dev`)、请求与 MCP 验证 (`invoke`)、打包 (`pack`)、配置 Schema (`schema`) 和官方云平台的发布与管理. 开发与打包需要 Rust/Cargo; 仅使用平台管理与已打包制品发布时不需要 Rust 工具链.
 
-公开开发套件与 SDK 从 [opncool/cell](https://github.com/opncool/cell) 获取, CLI 从同仓 [Releases](https://github.com/opncool/cell/releases) 下载. 本手册对应 `v0.6.0`, 描述统一 Cell 首版契约; 实际发行与已验证平台以 Release 说明为准. 包装器按套件 `VERSION` 获取并校验程序; 已有同版本程序可通过 `CELL_BIN` 指定路径.
+开发套件与 SDK 从 [opncool/cell](https://github.com/opncool/cell) 获取, CLI 从同仓 [Releases](https://github.com/opncool/cell/releases) 下载. 本手册适用于 `v0.6.0`. 可下载的程序和已验证的平台以对应 Release 说明为准. `bin/cell` 和 `bin/cell.ps1` 会按套件 `VERSION` 下载并校验对应版本的程序; 已有同版本程序可通过 `CELL_BIN` 指定路径.
 
 ## 开发环境与平台
 
@@ -436,24 +436,38 @@ Cell 的官方云平台官网为 [cell.cool](https://cell.cool/), 控制面 API 
 
 ### 登录与配置
 
-云端命令使用平台签发的 Bearer API Token. `cell login` 校验已有 Token 并保存本地配置, 当前没有浏览器登录或 Device Flow. 可以由进程环境注入 `CELL_TOKEN`, 再执行:
+执行 `cell login` 会打开网页. 登录账号并确认后, 发起请求的 CLI 自动建立独立会话, 无需创建或复制 API Token, 也不需要选择权限范围. 无法自动打开浏览器时使用 `--no-browser` 并打开提示的授权链接. 取消、超时和失败不会报告登录成功.
 
 ```sh
 cell login
 cell me
+cell space list
+cell space use alpha
+cell space current
+cell logout
 ```
 
-`CELL_TOKEN` 是平台管理凭据; `CELL_ACCESS_SECRET` 是 `cell invoke` 调用受保护业务接口的凭据, 两者用途不同. 本地 `init/dev/invoke/pack/schema` 不读取平台配置, 不需要云端 Token.
+CLI 与 Web 使用相同账号和当前 Space 角色: Owner 管理成员、邀请和整个 Space 启停, Editor 管理其中资源, Viewer 只读资源. 每个账号都可以管理自己的会话和注销. 角色变更、成员移除和会话撤销由服务端实时判断. `cell session list/revoke` 与 Web 账号安全页管理本人 CLI 会话; `logout` 撤销当前 CLI 会话并清理本机记录, 浏览器会话独立. 远端不可达时仍清除本机记录并明确提示撤销未确认, 可在 Web 本人会话列表完成撤销.
 
 | 设置 | 显式参数 | 环境变量 |
 | --- | --- | --- |
 | 控制面地址 | `--api-url` | `CELL_API_URL` |
-| 管理 Token | `--token` | `CELL_TOKEN` |
+| 本次操作 Space | `--space` | `CELL_SPACE` |
 | CLI 配置文件 | `--config` | `CELL_CONFIG` |
 
-地址与 Token 按非空显式参数、对应 `CELL_*` 环境变量、保存配置的顺序选择; 地址最终默认 `https://api.cell.cool`. 空串或纯空白的环境值视为未配置. CLI 只读取本首版定义的环境名称与 `cell` 用户配置路径.
+平台地址依次取非空参数、环境变量、保存值, 默认 `https://api.cell.cool`. 当前 Space 依次取显式参数、`CELL_SPACE`、`cell space use` 保存的值; `current` 显示实际目标及来源. 默认值按平台和账号隔离, 保存稳定 Space ID. 已不可访问的保存目标要求重新选择, 不会自动切到同名新 Space. 显式名称会先解析为可访问的稳定 ID, 一次命令固定目标. Web 每个标签页以 URL 的 Space ID 为准; Web 和 CLI 各自记住选择.
 
-配置文件选择显式 `--config` 或 `CELL_CONFIG`; 默认使用 `$XDG_CONFIG_HOME/cell/config.json`. 未设置 XDG 时, macOS/Linux 使用 `$HOME/.config/cell/config.json`; 原生 Windows 优先使用 `%APPDATA%/cell/config.json`, 再选择 `%USERPROFILE%/.config/cell/config.json` 或 `HOME` 对应的 `.config` 目录. 登录保存 API 地址和 Token; Unix 配置文件权限为 `0600`. 不将该配置文件放入业务仓库或开发制品.
+配置文件选择 `--config` 或 `CELL_CONFIG`, 默认 `$XDG_CONFIG_HOME/cell/config.json`. 未设置 XDG 时, macOS/Linux 使用 `$HOME/.config/cell/config.json`; 原生 Windows 优先 `%APPDATA%/cell/config.json`, 再选 `%USERPROFILE%/.config/cell/config.json` 或 `HOME` 对应路径. CLI 会话凭据按平台和账号保存, Unix 文件权限为 `0600`; 不将其放入业务仓库或制品. 本地 `init/dev/invoke/pack/schema` 不读取云端身份或 Space. `CELL_ACCESS_SECRET` 仅用于受保护业务调用, 与管理会话独立.
+
+### Space 协作与账号生命周期
+
+Owner 使用 `cell invite create --space alpha --role editor` 生成单人链接, 手工发送给对方. 默认有效期 1 天, 可设置有效期并撤销; 对方登录并确认接受后加入 Space, 首次成功加入后链接失效. 预览和已经是成员的账号不会消耗有效链接. `member list/update/remove/leave` 管理成员角色或本人退出, 不支持所有权转让.
+
+Web 后台提供 Space 首页、Cell 详情、Space 设置和账号设置, 复用相同权限与 API. 发布制品由 CLI 完成; Web 支持预建资源、历史版本激活、配置、机密、日志、配额和审计, 不提供制品上传、源码编辑或云端构建.
+
+Owner 可在 Space Settings → General 重命名 Space. 名称同时决定运行域名前缀, 界面在提交前预览新地址; 修改后调用方需更新 HTTP/MCP 地址. Space ID、成员、Cell、发布版本和凭据保持, 无需重新部署. 路由同步临时失败会重试; 管理链接与 CLI 保存的默认 Space 按原 ID 继续定位.
+
+`cell account delete --yes` 申请注销, 首次申请起保留 7 天恢复期. 原管理会话失效, 自有 Space 暂停; 重新登录只可查看状态和取消注销. 取消后保留原账号 ID, 需正常重登并由 Owner 手动恢复 Space. 截止后清理自有 Space 并退出他人的 Space, 保留他人共享资源及其仍使用的制品. 必要清理成功前保留名称, 完成后允许复用, 同名新 Space 使用新 ID, 不继承旧数据和权限. 最终注销后重新注册创建新账号 ID.
 
 ### 从本地制品发布
 
@@ -468,7 +482,7 @@ cell cell get --space alpha hello
 
 `deploy` 将 `cell pack` 的 `.tar.gz` 直接流式上传, 创建不可变版本, 默认切换生效版本; 平台不接收源码构建任务. 输出包含版本、业务 URL、MCP 地址及 `missing_secrets` 提示. `--no-activate` 只上传并验证版本, 暂不切换流量; `--idempotency-key` 可关联同一次发布的安全重试; `--source-meta` 可传不含机密的 JSON 元信息.
 
-Space 与 Cell 使用 DNS 安全的小写名称, 需要对应 Token scope 和可用配额. 新建 Space 或 Cell 时, 平台只返回一次初始调用凭据, 交由目标环境的机密管理机制保存. 默认 private Cell 的业务调用需要 `X-Cell-Access-Secret`; 公开描述和 MCP 发现可匿名使用, 工具执行继续按业务鉴权检查.
+Space 与 Cell 使用 DNS 安全的小写名称, 需要当前成员角色允许并有可用配额. 新建 Cell 或主动轮换时只返回一次调用凭据; Space 凭据通过 `secret rotate --space alpha` 获取, 交由目标环境的机密管理机制保存. 默认 private Cell 的业务调用需要 `X-Cell-Access-Secret`; 公开描述和 MCP 发现可匿名使用, 工具执行继续按业务鉴权检查.
 
 需要首次上线前配置机密时, 可先创建 Cell:
 
@@ -484,12 +498,13 @@ cell deploy --space alpha --cell hello hello.tar.gz
 
 | 命令 | 作用 |
 | --- | --- |
-| `login` / `me` | 校验并保存 Token, 查看账号、Token、配额与用量 |
-| `token list/create/revoke` | 管理可限制 Space、scope 与有效期的平台 Token |
-| `space list/create/get` | 认领、查询 Space 与资源配额 |
+| `login/logout/status/me` | 网页授权、独立会话退出、查看账号与状态 |
+| `session list/revoke` / `account get/delete/cancel-deletion` | 本人会话、账号与注销恢复 |
+| `member list/update/remove/leave` / `invite create/list/revoke/preview/accept` | Space 协作 |
+| `space list/create/get/use/current` | 创建、选择 Space 和查询资源配额 |
 | `space suspend/resume/audit/rotate-secret` | 停服、恢复、查询操作审计与轮换 Space 凭据 |
 | `cell list/create/get/update/delete` | 管理托管 Cell, 调整访问、CORS、自描述隐藏和启用状态 |
-| `deploy` / `releases list` / `rollback` | 发布、查看版本与切回历史版本 |
+| `deploy` / `releases list/activate` / `rollback` | 发布、查看版本与激活不可变历史版本 |
 | `env list/set/delete` | 管理 Space 或 Cell 的配置及机密 |
 | `secret rotate` | 轮换 Space 或 Cell 的业务调用凭据 |
 | `logs` | 按时间、`request_id` 和游标查询运行日志, 依赖平台日志后端 |
@@ -500,7 +515,7 @@ cell rollback --space alpha --cell hello --version 1
 cell --json space list --page-index 0 --page-size 20 --order-by name.asc
 ```
 
-云端命令的 `--json` 输出原始结构化成功结果, 失败通过 stderr 和非零退出码报告, 包含服务端机器错误码和可关联的 `x-request-id`. 资源列表使用 `page_index`、`page_size` 与有序 `order_by` (`<column>.<asc|desc>`, 多项逗号分隔或重复参数), 返回 `items/page_index/page_size/total_pages/total_items`; 允许的排序字段由对应接口决定. 日志使用独立的时间窗口与游标契约. CLI 子命令帮助提供完整参数.
+云端命令的 `--json` 输出原始结构化成功结果, 失败通过 stderr 和非零退出码报告, 包含服务端机器错误码和可关联的 `x-request-id`. 资源列表使用 `page_index`、`page_size` 与有序 `order_by` (`<column>.<asc|desc>`, 多项逗号分隔或重复参数), 返回 `items/page_index/page_size/total_pages/total_items`; 允许的排序字段由对应接口决定. 同项配置或 Cell 设置被修改时返回 `RESOURCE_MODIFIED`, 重新读取后再决定提交. 配置不回显机密; 切换历史版本不回滚当前机密. 日志使用独立时间窗口与游标, 空结果与日志后端不可用分别反馈. CLI 子命令帮助提供完整参数.
 
 部署后按返回的正式地址验证业务 HTTP、`/_cell/openapi.json`、`/_cell/skill.zip` 与 `/_cell/mcp`, 再按用户授权完成后续操作. 官方云平台的轻量资源操作也提供 [Platform MCP](https://api.cell.cool/mcp), 服务名为 `cell`: `initialize` 响应的 `serverInfo.name` 与 `server/discover` 响应的 `_meta["io.modelcontextprotocol/serverInfo"].name` 使用同一名称, `version` 为 API 包版本. 制品上传通过 `cell deploy` 或发布 HTTP 接口完成.
 
