@@ -1,0 +1,9 @@
+.local/
+target/
+.env
+.env.local
+.DS_Store
+.cell/
+.cells/
+.env.*
+__pycache__/

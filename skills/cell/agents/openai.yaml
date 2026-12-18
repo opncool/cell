@@ -1,0 +1,4 @@
+interface:
+  display_name: "cell"
+  short_description: "Develop and publish Rust Wasm HTTP and MCP services"
+  default_prompt: "Use $cell to build, test, and package a service. When authorized, deploy it to Cell Cloud and verify live calls."

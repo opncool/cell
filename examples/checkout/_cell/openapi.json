@@ -1,0 +1,556 @@
+{
+  "openapi": "3.1.2",
+  "servers": [
+    {
+      "url": "..",
+      "description": "The current cell base, relative to /{space}/{cell}/_cell/openapi.json. Use the cell URL supplied by the user."
+    }
+  ],
+  "security": [
+    {
+      "CellAccessSecret": []
+    }
+  ],
+  "info": {
+    "title": "Checkout",
+    "version": "0.1.0"
+  },
+  "components": {
+    "securitySchemes": {
+      "CellAccessSecret": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Cell-Access-Secret",
+        "description": "The example defaults to private. Supply a deployment-provided scoped credential via transport, never as a tool argument. Public deployments allow anonymous calls."
+      }
+    }
+  },
+  "paths": {
+    "/": {
+      "get": {
+        "operationId": "checkout_settings",
+        "summary": "Read safe checkout preferences",
+        "responses": {
+          "200": {
+            "description": "Operation result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Missing or invalid checkout settings"
+          }
+        }
+      }
+    },
+    "/views": {
+      "post": {
+        "operationId": "checkout_views",
+        "summary": "Increment the shared counter",
+        "responses": {
+          "200": {
+            "description": "Operation result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/inventory": {
+      "post": {
+        "operationId": "checkout_inventory",
+        "summary": "Initialize and query inventory",
+        "responses": {
+          "200": {
+            "description": "Operation result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stream": {
+      "post": {
+        "operationId": "checkout_stream",
+        "summary": "Replace sample data and perform a stream roundtrip",
+        "responses": {
+          "200": {
+            "description": "Operation result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/order": {
+      "post": {
+        "operationId": "checkout_order",
+        "summary": "Order two units of demo inventory atomically",
+        "responses": {
+          "200": {
+            "description": "Created order"
+          },
+          "409": {
+            "description": "Insufficient stock"
+          }
+        }
+      }
+    },
+    "/order/transaction": {
+      "post": {
+        "operationId": "checkout_interactive_order",
+        "summary": "Order two demo units with an interactive transaction",
+        "responses": {
+          "200": {
+            "description": "Created order"
+          },
+          "409": {
+            "description": "Insufficient stock"
+          }
+        }
+      }
+    },
+    "/orders/seed": {
+      "post": {
+        "operationId": "checkout_orders_seed",
+        "summary": "Create or refresh the demo customer, order and lines",
+        "responses": {
+          "200": {
+            "description": "Operation result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orders/report": {
+      "post": {
+        "operationId": "checkout_orders_report",
+        "summary": "Read the customer summary and a page of order lines",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "page_index": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "no_total": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Operation result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orders/reserve": {
+      "post": {
+        "operationId": "checkout_orders_reserve",
+        "summary": "Reserve two demo units for a unique order number",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "order_no": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "order_no"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Operation result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business conflict"
+          }
+        }
+      }
+    },
+    "/offers": {
+      "post": {
+        "operationId": "checkout_offers",
+        "summary": "Reserve the demonstration offer for 60 seconds",
+        "responses": {
+          "200": {
+            "description": "Operation result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition failed"
+          }
+        }
+      }
+    },
+    "/snapshots": {
+      "post": {
+        "operationId": "checkout_snapshots",
+        "summary": "Replace the temporary and current reports",
+        "responses": {
+          "200": {
+            "description": "Operation result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/snapshots/next": {
+      "post": {
+        "operationId": "checkout_snapshots_next",
+        "summary": "Read available reports on one candidate page",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "after": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Operation result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/drafts": {
+      "post": {
+        "operationId": "checkout_drafts",
+        "summary": "Create an address draft",
+        "responses": {
+          "200": {
+            "description": "Operation result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/drafts/edit": {
+      "post": {
+        "operationId": "checkout_drafts_edit",
+        "summary": "Conditionally edit the saved draft",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "if_version": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "id",
+                  "if_version"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Operation result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition failed"
+          }
+        }
+      }
+    },
+    "/receipts": {
+      "post": {
+        "operationId": "checkout_receipts",
+        "summary": "Upload the demo receipt and return its version",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "upload_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "format": "uuid"
+                  },
+                  "if_version": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "upload_id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Operation result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition failed"
+          }
+        }
+      }
+    },
+    "/receipts/recover": {
+      "post": {
+        "operationId": "checkout_receipts_recover",
+        "summary": "Confirm the receipt upload for this path or retrieve its original result",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "upload_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "upload_id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Operation result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found"
+          }
+        }
+      }
+    },
+    "/tasks/plan": {
+      "post": {
+        "operationId": "checkout_tasks_plan",
+        "summary": "Prepare the fixed demo schema change or read the current task",
+        "responses": {
+          "200": {
+            "description": "Operation result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tasks/apply": {
+      "post": {
+        "operationId": "checkout_tasks_apply",
+        "summary": "Apply the reviewed task change",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "submission_id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "expected_version": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "submission_id",
+                  "expected_version"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Operation result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Business conflict"
+          },
+          "412": {
+            "description": "Precondition failed"
+          }
+        }
+      }
+    },
+    "/tasks/status": {
+      "post": {
+        "operationId": "checkout_tasks_status",
+        "summary": "Check the original change by its submission ID",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "submission_id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "submission_id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Operation result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found"
+          }
+        }
+      }
+    }
+  }
+}

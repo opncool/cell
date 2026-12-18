@@ -1,0 +1,371 @@
+{
+  "openapi": "3.1.2",
+  "info": {
+    "title": "Folio",
+    "version": "0.1.0"
+  },
+  "servers": [
+    {
+      "url": ".."
+    }
+  ],
+  "security": [
+    {
+      "Reader": []
+    }
+  ],
+  "paths": {
+    "/": {
+      "get": {
+        "operationId": "folio_status",
+        "summary": "Check reader session",
+        "security": [
+          {},
+          {
+            "Reader": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "signed_in"
+                  ],
+                  "properties": {
+                    "signed_in": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/note": {
+      "get": {
+        "operationId": "folio_get_note",
+        "summary": "Read the private note",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "text"
+                  ],
+                  "properties": {
+                    "text": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in to the selected application."
+          }
+        }
+      },
+      "put": {
+        "operationId": "folio_put_note",
+        "summary": "Replace the private note",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "saved"
+                  ],
+                  "properties": {
+                    "saved": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in to the selected application."
+          },
+          "400": {
+            "description": "Provide text of at most 8192 UTF-8 bytes."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Entry"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/progress": {
+      "get": {
+        "operationId": "folio_get_progress",
+        "summary": "Read private reading progress",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "text"
+                  ],
+                  "properties": {
+                    "text": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in to the selected application."
+          }
+        }
+      },
+      "put": {
+        "operationId": "folio_put_progress",
+        "summary": "Replace private reading progress",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "saved"
+                  ],
+                  "properties": {
+                    "saved": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in to the selected application."
+          },
+          "400": {
+            "description": "Provide text of at most 8192 UTF-8 bytes."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Entry"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/shelf": {
+      "get": {
+        "operationId": "folio_get_shelf",
+        "summary": "Read the private bookshelf",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "text"
+                  ],
+                  "properties": {
+                    "text": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in to the selected application."
+          }
+        }
+      },
+      "put": {
+        "operationId": "folio_put_shelf",
+        "summary": "Replace the private bookshelf",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "saved"
+                  ],
+                  "properties": {
+                    "saved": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in to the selected application."
+          },
+          "400": {
+            "description": "Provide text of at most 8192 UTF-8 bytes."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Entry"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/family": {
+      "get": {
+        "operationId": "folio_get_family",
+        "summary": "Read the family bookshelf",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "text"
+                  ],
+                  "properties": {
+                    "text": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in to the selected application."
+          },
+          "403": {
+            "description": "Insufficient family access."
+          }
+        },
+        "description": "Select a family with the X-Cell-Workspace transport header. Changes require owner or editor access."
+      },
+      "put": {
+        "operationId": "folio_put_family",
+        "summary": "Replace the family bookshelf",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "saved"
+                  ],
+                  "properties": {
+                    "saved": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in to the selected application."
+          },
+          "403": {
+            "description": "Insufficient family access."
+          },
+          "400": {
+            "description": "Provide text of at most 8192 UTF-8 bytes."
+          }
+        },
+        "description": "Select a family with the X-Cell-Workspace transport header. Changes require owner or editor access.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Entry"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "Reader": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Cell-Session"
+      }
+    },
+    "schemas": {
+      "Entry": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "At most 8192 UTF-8 bytes.",
+            "maxLength": 8192
+          }
+        }
+      }
+    }
+  }
+}

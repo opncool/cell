@@ -1,0 +1,23 @@
+package cell:platform@1.0.0;
+
+/// Calls run in the host's authenticated Space. No service credentials or URL cross this ABI.
+interface resources {
+    enum model { kv, capacity, tables, documents, files, transaction, batch }
+    record reply { status: u16, request-id: string, json: string }
+    /// A handle owns a single HTTP body. Dropping it cancels further transfer.
+    resource reader {
+        next: async func() -> result<option<list<u8>>,reply>;
+    }
+    /// Only finish marks end of input. Dropping without finish cancels publication.
+    resource writer {
+        send: async func(chunk: list<u8>) -> result<_,reply>;
+        finish: async func() -> reply;
+    }
+    read-stream: async func(target: model, json: string) -> result<reader,reply>;
+    write-stream: async func(target: model, json: string) -> result<writer,reply>;
+    call: async func(target: model, action: string, json: string) -> reply;
+}
+
+world application {
+    import resources;
+}
