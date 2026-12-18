@@ -69,6 +69,39 @@
         }
       }
     },
+    "/download": {
+      "get": {
+        "operationId": "download_url",
+        "summary": "Stream a successful upstream GET as an attachment",
+        "description": "Fetch an authorized URL directly, without the fanout proxy token. The handler dispatches by path. HTTP clients must check for a complete transfer. MCP returns one bounded tool result.",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "Percent-encoded HTTP or HTTPS URL. Literal plus signs are preserved."
+          },
+          {
+            "name": "timeout_ms",
+            "in": "query",
+            "required": false,
+            "schema": { "type": "string" },
+            "description": "Optional unsigned 64-bit timeout hint in milliseconds. Invalid values are ignored."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Attachment. Only the original content encoding and ETag may be returned from upstream.",
+            "content": { "application/octet-stream": {} }
+          },
+          "400": { "description": "Missing URL." },
+          "502": { "description": "Upstream status other than 200 or request failure. A platform size limit may also return 502." },
+          "504": { "description": "Upstream timeout or execution deadline." },
+          "default": { "description": "Platform error with x-cell-error and x-request-id headers." }
+        }
+      }
+    },
     "/fetch": {
       "get": {
         "operationId": "fetch_url_query",

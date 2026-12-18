@@ -21,7 +21,7 @@ cell-sdk = { path = "../cell-sdk/crates/cell-sdk" }
 
 ## Run the greeting service with the CLI
 
-The [shell](bin/cell) and [PowerShell](bin/cell.ps1) launchers need a CLI matching [VERSION](VERSION). They can download and verify a [published archive](https://github.com/opncool/cell-sdk/releases) when [SHA256SUMS](SHA256SUMS) lists your platform. If there is no matching archive, set `CELL_BIN` to the absolute path of an existing matching executable, or stick to the Cargo tests above until a release is available.
+The [shell](bin/cell) and [PowerShell](bin/cell.ps1) launchers download the [CLI release](https://github.com/opncool/cell-sdk/releases) matching [VERSION](VERSION) and verify your archive against [SHA256SUMS](SHA256SUMS). To use a matching local executable, set `CELL_BIN` to its absolute path.
 
 On Apple Silicon, x64 Linux, or WSL2, run these commands from the repository root.
 
@@ -53,6 +53,7 @@ rustup target add wasm32-wasip2
 - [Checkout](docs/development.md#resources-live) shows how to count views, track inventory, and place orders. `cell dev` keeps local data in `.cell/resources/` across restarts. Your local records and `.env` stay on your machine.
 - [Configuration and storage](docs/development.md#managed-resources) covers Variables, Secrets, KV, Tables, Documents, and Files. The [Rust SDK](crates/cell-sdk) and [configuration schema](schema/cell.schema.json) describe the interfaces.
 - [Folio](docs/development.md#application-identity) shows how to sign in users and share records across a household.
+- [HTTP streaming](docs/development.md#stream-response) shows how to inspect upstream headers and forward large downloads. Try the [fanout example](examples/fanout) and check the [hosted limits](docs/development.md#hosted-http-limits) before deployment.
 - [More examples](examples/) cover parallel requests and a city guide.
 
 ## Deploy to Cell Cloud

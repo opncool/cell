@@ -6,7 +6,10 @@ use wasip3::http::types::{
 };
 use wasip3::{wit_bindgen, wit_future, wit_stream};
 
+use crate::response::Body;
 use crate::{Headers, IntoResponse, Method, Request};
+
+const STREAM_HEADER: &str = "x-cell-stream";
 
 pub async fn handle_incoming_p3<F, Fut, R>(
     request: WasiRequest,
@@ -22,37 +25,43 @@ where
 
     let fields = Fields::new();
     for (name, value) in resp.headers().entries() {
-        let _ = fields.append(name, value);
+        if !name.eq_ignore_ascii_case(STREAM_HEADER) {
+            let _ = fields.append(name, value);
+        }
     }
 
     let status = resp.status();
-    let body = resp.body().to_vec();
-
-    if body.is_empty() {
-        let (trailers_tx, trailers_rx) = wit_future::new(|| Ok(None));
-        let (response, _tx_result) = WasiResponse::new(fields, None, trailers_rx);
-        response
-            .set_status_code(status)
-            .map_err(|()| ErrorCode::InternalError(Some("invalid status code".to_owned())))?;
-        drop(trailers_tx);
-        return Ok(response);
-    }
-
-    let (mut body_tx, body_rx) = wit_stream::new();
-    let (trailers_tx, trailers_rx) = wit_future::new(|| Ok(None));
-    let (response, _tx_result) = WasiResponse::new(fields, Some(body_rx), trailers_rx);
+    let (response, _tx_result) = match resp.body {
+        Body::Forwarded { upstream } => {
+            fields.append(STREAM_HEADER, b"1").map_err(|_| {
+                ErrorCode::InternalError(Some("failed to mark streaming response".to_owned()))
+            })?;
+            // WASI headers are immutable. Reuse the original stream and its
+            // completion future so the host can pass the body through directly.
+            let (_result_tx, result_rx) = wit_future::new(|| Ok(()));
+            let (stream, trailers) = WasiResponse::consume_body(upstream, result_rx);
+            WasiResponse::new(fields, Some(stream), trailers)
+        }
+        Body::Buffered(body) => {
+            let (trailers_tx, trailers_rx) = wit_future::new(|| Ok(None));
+            if body.is_empty() {
+                WasiResponse::new(fields, None, trailers_rx)
+            } else {
+                let (mut body_tx, body_rx) = wit_stream::new();
+                let pair = WasiResponse::new(fields, Some(body_rx), trailers_rx);
+                wit_bindgen::spawn_local(async move {
+                    // A disconnect can leave unwritten bytes.
+                    let _ = body_tx.write_all(body).await;
+                    drop(body_tx);
+                    drop(trailers_tx);
+                });
+                pair
+            }
+        }
+    };
     response
         .set_status_code(status)
         .map_err(|()| ErrorCode::InternalError(Some("invalid status code".to_owned())))?;
-
-    // IMPORTANT:
-    // Never assert `remaining.is_empty()` on `body_tx.write_all(...)`. When a client disconnects
-    // mid-stream or a response is aborted early, `body_rx` drops and leaves unwritten bytes.
-    wit_bindgen::spawn_local(async move {
-        let _ = body_tx.write_all(body).await;
-        drop(body_tx);
-        drop(trailers_tx);
-    });
 
     Ok(response)
 }

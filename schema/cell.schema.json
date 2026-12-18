@@ -125,7 +125,13 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 18446744073709551615,
-          "description": "Maximum request or response body size in bytes."
+          "description": "Maximum request or buffered response size in bytes."
+        },
+        "max_stream_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 18446744073709551615,
+          "description": "Maximum cumulative bytes per streamed P3 response. Defaults to the effective max_body_bytes."
         }
       },
       "default": {}

@@ -15,7 +15,9 @@
 //! cell_sdk::export!(handle);
 //! ```
 //!
-//! Outbound HTTP requests use [`http::send`] and [`http::send_all`] natively with `.await`.
+//! Use [`http::send`] or [`http::send_all`] for buffered responses. On P3,
+//! `http::send_stream(request).await?.forward(&["content-type"])` transfers
+//! the upstream body directly and returns only the selected headers.
 //!
 //! # Stateless Coding Contract (`ephemeral` & `shared` Modes)
 //!

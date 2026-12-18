@@ -28,6 +28,12 @@ impl Headers {
         self.entries.push((name.into(), value.into()));
     }
 
+    #[cfg(feature = "p3")]
+    pub(crate) fn retain_names(&mut self, names: &[&str]) {
+        self.entries
+            .retain(|(key, _)| names.iter().any(|name| key.eq_ignore_ascii_case(name)));
+    }
+
     /// Return the first UTF-8 value matching `name` (case-insensitive).
     pub fn get(&self, name: &str) -> Option<&str> {
         self.get_bytes(name)

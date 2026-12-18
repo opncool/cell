@@ -2,12 +2,25 @@ use std::fmt;
 
 use crate::Headers;
 
-/// Strongly-typed HTTP response returned by a `cells` Wasm handler.
-#[derive(Debug, Clone)]
+/// HTTP response returned by a Cell handler. P3 responses own their body, which
+/// can be a single-use stream forwarded from an outbound request.
+#[derive(Debug)]
+#[cfg_attr(feature = "p2", derive(Clone))]
 pub struct Response {
-    status: u16,
-    headers: Headers,
-    body: Vec<u8>,
+    pub(crate) status: u16,
+    pub(crate) headers: Headers,
+    pub(crate) body: Body,
+}
+
+#[derive(Debug)]
+#[cfg_attr(feature = "p2", derive(Clone))]
+pub(crate) enum Body {
+    Buffered(Vec<u8>),
+    #[cfg(feature = "p3")]
+    Forwarded {
+        #[cfg(target_arch = "wasm32")]
+        upstream: wasip3::http::types::Response,
+    },
 }
 
 impl Response {
@@ -15,7 +28,7 @@ impl Response {
         Self {
             status,
             headers: Headers::new(),
-            body: Vec::new(),
+            body: Body::Buffered(Vec::new()),
         }
     }
 
@@ -59,7 +72,7 @@ impl Response {
     }
 
     pub fn with_body(mut self, body: impl Into<Vec<u8>>) -> Self {
-        self.body = body.into();
+        self.body = Body::Buffered(body.into());
         self
     }
 
@@ -71,8 +84,18 @@ impl Response {
         &self.headers
     }
 
+    /// The bytes buffered in the guest. A forwarded stream has no buffered bytes.
     pub fn body(&self) -> &[u8] {
-        &self.body
+        match &self.body {
+            Body::Buffered(bytes) => bytes,
+            #[cfg(feature = "p3")]
+            Body::Forwarded { .. } => &[],
+        }
+    }
+
+    #[cfg(feature = "p3")]
+    pub fn is_streaming(&self) -> bool {
+        matches!(self.body, Body::Forwarded { .. })
     }
 }
 
@@ -116,6 +139,7 @@ where
 mod tests {
     use super::{IntoResponse, Response};
 
+    #[cfg(feature = "json")]
     #[test]
     fn json_response_sets_content_type_and_status() {
         let resp = Response::json(201, &serde_json::json!({ "ok": true }))

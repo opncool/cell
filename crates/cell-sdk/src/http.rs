@@ -1,4 +1,4 @@
-//! Ergonomic outbound HTTP client (`send` & `send_all`) for `cells` WASI guests.
+//! Outbound HTTP client for Cell WASI guests. P3 also supports streaming via `send_stream`.
 //!
 //! - Under the default `p3` feature (`wasi:http/client@0.3.0`), [`send`] and [`send_all`] are
 //!   native `async fn`s backed by `wasip3::http::client::send` and `futures::future::join_all`.
@@ -129,6 +129,11 @@ impl OutboundResponse {
         &self.body
     }
 
+    /// Take ownership of the buffered bytes without copying.
+    pub fn into_body(self) -> Vec<u8> {
+        self.body
+    }
+
     pub fn text(&self) -> Result<&str, std::str::Utf8Error> {
         std::str::from_utf8(&self.body)
     }
@@ -139,7 +144,7 @@ impl OutboundResponse {
     }
 }
 
-/// Errors returned by [`send`] and [`send_all`].
+/// Outbound HTTP errors, including policy, network and timeout failures.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HttpError {
     InvalidUrl(String),
@@ -241,6 +246,66 @@ fn parse_http_url(raw: &str) -> Result<ParsedUrl, HttpError> {
 // WASI 0.3 (`p3`) async outbound HTTP client (default)
 // ----------------------------------------------------------------------------
 
+/// Upstream status and headers with the body still owned by WASI.
+/// Drop this value to discard the response, or call [`Self::forward`] once.
+#[cfg(feature = "p3")]
+#[derive(Debug)]
+pub struct StreamResponse {
+    status: u16,
+    headers: Headers,
+    #[cfg(target_arch = "wasm32")]
+    upstream: wasip3::http::types::Response,
+}
+
+#[cfg(feature = "p3")]
+impl StreamResponse {
+    pub fn status(&self) -> u16 {
+        self.status
+    }
+
+    pub fn is_success(&self) -> bool {
+        (200..300).contains(&self.status)
+    }
+
+    pub fn headers(&self) -> &Headers {
+        &self.headers
+    }
+
+    /// Forward the status and body with just the named upstream headers.
+    /// Names are case-insensitive. Duplicate values are preserved. Pass `&[]`
+    /// to start with no headers, then use [`crate::Response::with_header`].
+    pub fn forward(mut self, names: &[&str]) -> crate::Response {
+        self.headers.retain_names(names);
+        crate::Response {
+            status: self.status,
+            headers: self.headers,
+            body: crate::response::Body::Forwarded {
+                #[cfg(target_arch = "wasm32")]
+                upstream: self.upstream,
+            },
+        }
+    }
+}
+
+/// Wait for the upstream headers without collecting the response body.
+#[cfg(feature = "p3")]
+pub async fn send_stream(request: OutboundRequest) -> Result<StreamResponse, HttpError> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let upstream = wasi_p3_client::send_raw(request).await?;
+        Ok(StreamResponse {
+            status: upstream.get_status_code(),
+            headers: Headers::from_entries(upstream.get_headers().copy_all()),
+            upstream,
+        })
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        parse_http_url(&request.url)?;
+        Err(HttpError::UnsupportedTarget)
+    }
+}
+
 /// Send a single outbound HTTP/HTTPS request asynchronously via `wasi:http/client@0.3.0`.
 #[cfg(all(feature = "p3", target_arch = "wasm32"))]
 pub async fn send(request: OutboundRequest) -> Result<OutboundResponse, HttpError> {
@@ -275,7 +340,7 @@ mod wasi_p3_client {
     use super::{HttpError, OutboundRequest, OutboundResponse, ParsedScheme, parse_http_url};
     use crate::{Headers, Method};
 
-    pub async fn send_impl(req: OutboundRequest) -> Result<OutboundResponse, HttpError> {
+    pub(super) async fn send_raw(req: OutboundRequest) -> Result<WasiResponse, HttpError> {
         let parsed = parse_http_url(&req.url)?;
 
         let fields = Fields::new();
@@ -337,7 +402,11 @@ mod wasi_p3_client {
             .set_path_with_query(Some(&parsed.path_and_query))
             .map_err(|()| HttpError::InvalidUrl("invalid URL path or query".to_owned()))?;
 
-        let resp = client::send(out_req).await.map_err(map_wasi_error)?;
+        client::send(out_req).await.map_err(map_wasi_error)
+    }
+
+    pub(super) async fn send_impl(req: OutboundRequest) -> Result<OutboundResponse, HttpError> {
+        let resp = send_raw(req).await?;
         let status = resp.get_status_code();
         let headers = Headers::from_entries(resp.get_headers().copy_all());
 
@@ -740,6 +809,48 @@ mod tests {
         ));
     }
 
+    #[cfg(all(feature = "p3", not(target_arch = "wasm32")))]
+    #[test]
+    fn forwarding_preserves_only_selected_headers_and_owns_the_stream() {
+        let mut headers = crate::Headers::new();
+        headers.append("set-cookie", "session=private");
+        headers.append("X-Tag", "first");
+        headers.append("x-tag", vec![0xff]);
+        headers.append("content-type", "text/plain");
+        let upstream = super::StreamResponse {
+            status: 206,
+            headers,
+        };
+        assert!(upstream.is_success());
+        assert_eq!(upstream.status(), 206);
+        assert_eq!(upstream.headers().get("x-tag"), Some("first"));
+
+        let response = upstream
+            .forward(&["x-TAG", "content-type"])
+            .with_header("content-type", "application/octet-stream");
+        assert!(response.is_streaming());
+        assert_eq!(response.status(), 206);
+        assert_eq!(response.headers().len(), 3);
+        assert_eq!(response.headers().entries()[1].1, [0xff]);
+        assert_eq!(response.headers().get("set-cookie"), None);
+        assert_eq!(
+            response.headers().get("content-type"),
+            Some("application/octet-stream")
+        );
+        let replaced = response.with_body(b"replacement".to_vec());
+        assert!(!replaced.is_streaming());
+        assert_eq!(replaced.body(), b"replacement");
+    }
+
+    #[test]
+    fn buffered_body_moves_without_reallocating() {
+        let bytes = b"response".to_vec();
+        let data = bytes.as_ptr();
+        let response = super::OutboundResponse::new(200, crate::Headers::new(), bytes);
+        let moved = response.into_body();
+        assert_eq!(moved.as_ptr(), data);
+    }
+
     #[cfg(feature = "p3")]
     #[test]
     fn host_target_p3_validates_urls_and_reports_unsupported_target() {
@@ -756,6 +867,13 @@ mod tests {
         let Poll::Ready(results) = fut.as_mut().poll(&mut cx) else {
             panic!("host stub send_all should resolve immediately");
         };
+        let mut stream = pin!(super::send_stream(OutboundRequest::get(
+            "https://example.com"
+        )));
+        assert!(matches!(
+            stream.as_mut().poll(&mut cx),
+            Poll::Ready(Err(HttpError::UnsupportedTarget))
+        ));
         assert_eq!(results.len(), 2);
         assert_eq!(
             results[0].as_ref().unwrap_err(),

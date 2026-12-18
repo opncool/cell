@@ -184,6 +184,11 @@ impl Request {
         &self.body
     }
 
+    /// Move the buffered request body into an outbound request without copying.
+    pub fn into_body(self) -> Vec<u8> {
+        self.body
+    }
+
     pub fn text(&self) -> Result<&str, std::str::Utf8Error> {
         std::str::from_utf8(&self.body)
     }
@@ -262,6 +267,9 @@ mod tests {
         assert_eq!(req.cell(), Some("hello"));
         assert_eq!(req.forwarded_prefix(), Some("/demo/hello"));
         assert_eq!(req.text().unwrap(), "payload");
+        let ptr = req.body().as_ptr();
+        let moved = req.into_body();
+        assert_eq!(moved.as_ptr(), ptr);
     }
 
     #[test]

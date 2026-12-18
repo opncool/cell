@@ -58,10 +58,11 @@ async fn handle(req: Request) -> Response {
     match req.path() {
         "/fanout" => handle_fanout(&req).await,
         "/fetch" => handle_fetch(&req).await,
+        "/download" => handle_download(&req).await,
         _ => Response::json(
             404,
             &ErrorBody {
-                error: "unknown endpoint; use POST /fanout or POST /fetch",
+                error: "use POST /fanout, POST /fetch or GET /download",
             },
         ),
     }
@@ -153,19 +154,43 @@ async fn handle_fetch(req: &Request) -> Response {
     Response::json(200, &format_item_result(url, res))
 }
 
+async fn handle_download(req: &Request) -> Response {
+    let Some(url) = extract_query_param(req.query(), "url") else {
+        return Response::text(400, "provide ?url=...");
+    };
+    let mut request = OutboundRequest::get(url);
+    if let Some(ms) = extract_query_param(req.query(), "timeout_ms").and_then(|v| v.parse().ok()) {
+        request = request.timeout_ms(ms);
+    }
+    match http::send_stream(request).await {
+        Ok(upstream) if upstream.status() == 200 => upstream
+            .forward(&["content-length", "content-encoding", "etag"])
+            .with_header("content-type", "application/octet-stream")
+            .with_header("content-disposition", "attachment"),
+        Err(http::HttpError::Timeout(_)) => Response::text(504, "upstream timed out"),
+        _ => Response::text(502, "download unavailable"),
+    }
+}
+
 fn format_item_result(
     url: String,
     res: Result<http::OutboundResponse, http::HttpError>,
 ) -> ItemResult {
     match res {
-        Ok(resp) => ItemResult {
-            url,
-            ok: resp.is_success(),
-            status: Some(resp.status()),
-            body: Some(String::from_utf8_lossy(resp.body()).into_owned()),
-            error_kind: None,
-            error: None,
-        },
+        Ok(resp) => {
+            let ok = resp.is_success();
+            let status = resp.status();
+            let body = String::from_utf8(resp.into_body())
+                .unwrap_or_else(|err| String::from_utf8_lossy(err.as_bytes()).into_owned());
+            ItemResult {
+                url,
+                ok,
+                status: Some(status),
+                body: Some(body),
+                error_kind: None,
+                error: None,
+            }
+        }
         Err(err) => ItemResult {
             url,
             ok: false,
@@ -244,6 +269,16 @@ mod tests {
             Vec::new(),
         )));
         assert_eq!(bad_fetch.status(), 400);
+
+        let bad_download = futures::executor::block_on(handle(Request::new(
+            Method::Get,
+            "/download",
+            None,
+            None,
+            Headers::new(),
+            Vec::new(),
+        )));
+        assert_eq!(bad_download.status(), 400);
 
         let not_found = futures::executor::block_on(handle(Request::new(
             Method::Get,
