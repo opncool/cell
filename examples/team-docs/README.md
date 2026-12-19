@@ -80,27 +80,37 @@ await shared.read()  // still returns the shared draft
 
 ## Data and quotas
 
-The [API](./_cell/openapi.json) uses two Standard KV keys in this Space.
+The [API](./_cell/openapi.json) uses Standard KV in
+[Workspace scope](../../docs/development.md#workspace-storage). The service
+selects the tenant from the verified request. Keys are identical across teams.
 
 | Key | Use |
 | --- | --- |
-| `team-docs/{realm_id}/{workspace_id}/document` | Shared text. A new team has no document. |
-| `team-docs/{realm_id}/{workspace_id}/plan` | App-managed plan. An absent key selects `starter`. |
+| `team-docs/document` | Shared text. A new team has no document. |
+| `team-docs/plan` | App-managed plan. An absent key selects `starter`. |
+| `team-docs/progress/{user_id}` | A member's reading position, private to this user and team. |
 
 Only the trusted application operator should provision plans. For a test,
-use the Space's **KV** page to set the plan key of one workspace to the JSON
+open **KV**, choose **Workspace** and select a team. Set its plan key to the JSON
 string `"pro"`. Keep the other workspace on the default. Call `first.plan()`
 and `second.plan()` while both teams are accessible. Starter allows 8,192
 UTF-8 bytes and Pro allows 32,768. Longer writes fail with HTTP 413 and leave
 the previous text intact. The plan is an application example and does not
 change platform billing.
 
-A member can read the document. Owners and editors can replace it. Concurrent
+A member can read the document. Viewers can call `shared.saveProgress(7)`
+and read their own `shared.progress()`. Pass zero to clear that position.
+Owners and editors can replace the document. Concurrent
 saves use the last successful write. Only the owner can clear the document
 with `clear()`. Removing a user or transferring ownership leaves team content
 intact. To clean up, first clear each test document as its current owner,
-remove any provisioned plan key and then delete each test workspace. Workspace
+reset any saved positions, remove any provisioned plan key and then delete each test workspace. Workspace
 deletion alone leaves application data in KV.
+
+When upgrading a demo with keys under `team-docs/{realm_id}/{workspace_id}/`
+in Space storage, pause edits and copy each team's `document` and `plan`
+values into that team's Workspace keys. Compare the values and test isolation
+before switching the deployment. The new handler never reads the old keys.
 
 ```js
 const latest = await editor.workspaces.get(id) // now the owner

@@ -4,6 +4,37 @@
   "servers": [{ "url": ".." }],
   "security": [{ "Session": [], "Workspace": [] }],
   "paths": {
+    "/progress": {
+      "get": {
+        "operationId": "team_docs_get_progress",
+        "summary": "Read your position in the team's document",
+        "responses": {
+          "200": {
+            "description": "Your reading position, initially zero",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Progress" } } }
+          },
+          "401": { "description": "Sign in to the application." },
+          "403": { "description": "Select a workspace you belong to." }
+        }
+      },
+      "put": {
+        "operationId": "team_docs_save_progress",
+        "summary": "Save your own position as any member, including a viewer",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Progress" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Your new reading position",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Progress" } } }
+          },
+          "400": { "description": "Send only a non-negative offset." },
+          "401": { "description": "Sign in to the application." },
+          "403": { "description": "Select a workspace you belong to." }
+        }
+      }
+    },
     "/plan": {
       "get": {
         "operationId": "team_docs_get_plan",
@@ -109,6 +140,14 @@
     }
   },
   "components": {
+    "schemas": {
+      "Progress": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["offset"],
+        "properties": { "offset": { "type": "integer", "minimum": 0, "maximum": 4294967295 } }
+      }
+    },
     "securitySchemes": {
       "Session": { "type": "apiKey", "in": "header", "name": "X-Cell-Session" },
       "Workspace": { "type": "apiKey", "in": "header", "name": "X-Cell-Workspace" }

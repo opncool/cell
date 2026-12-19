@@ -6,6 +6,8 @@ export function teamDocs(client, workspaceId, cell = "team-docs") {
   return {
     plan: () => call("/plan", "GET"),
     read: () => call("/document", "GET"),
+    progress: () => call("/progress", "GET"),
+    saveProgress: offset => call("/progress", "PUT", { offset }),
     save: text => call("/document", "PUT", { text }),
     clear: () => call("/document", "DELETE"),
   }

@@ -128,6 +128,15 @@ try {
   })
   await assert.rejects(shared.save("Forbidden"), { status: 403 })
   assert.equal((await shared.read()).text, "Shared draft")
+  try {
+    await shared.saveProgress(7)
+    assert.equal((await shared.progress()).offset, 7)
+    assert.equal((await original.progress()).offset, 0)
+    await original.saveProgress(3)
+    assert.equal((await separate.progress()).offset, 0)
+  } finally {
+    await Promise.all([shared.saveProgress(0), original.saveProgress(0)])
+  }
   await a.workspaces.changeRole(id, bob, "editor", { expected_version: changed.version })
   const latest = await a.workspaces.get(id)
   const offered = await a.workspaces.transfer(id, bob, { expected_version: latest.version })

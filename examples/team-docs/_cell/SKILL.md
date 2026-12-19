@@ -15,3 +15,6 @@ a JSON object containing only `text`. An owner can delete the document with
 `DELETE /document` when the user asks to remove it. A change of membership
 does not remove the document. If access fails, check membership and the
 selected team before continuing.
+
+Every member, including a viewer, can check their own reading position with
+`GET /progress`. Save it with `PUT /progress` and `{"offset":7}`. Zero resets it.

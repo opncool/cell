@@ -4,7 +4,7 @@
 
 A Cell is a service you can deploy on its own. Write an HTTP handler in Rust and compile it to WebAssembly. Your app can call it over HTTP, and AI agents can use the same handler through MCP tools built from your OpenAPI description. Handlers are stateless. To keep data between requests, use [key-value storage, tables, documents, or files](#managed-resources).
 
-This handbook covers the [Cell development kit](https://github.com/opncool/cell-sdk) `v0.10.0`. You can [test the SDK from source](#examples) with Rust and Cargo alone. Running a service locally, packaging it, and deploying it require the Cell CLI.
+This handbook covers the [Cell development kit](https://github.com/opncool/cell-sdk) `v0.11.0`. You can [test the SDK from source](#examples) with Rust and Cargo alone. Running a service locally, packaging it, and deploying it require the Cell CLI.
 
 <a id="first-cell"></a>
 
@@ -30,7 +30,7 @@ curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolch
 export PATH="$HOME/.cargo/bin:$PATH"
 ```
 
-**Match the CLI to the SDK.** This guide covers [v0.10.0](https://github.com/opncool/cell-sdk/releases/tag/v0.10.0). The release includes archives for Apple Silicon, Linux x64 and Windows x64, plus `SHA256SUMS`. If you already have a matching executable on `PATH`, skip the installer. You can also [test the SDK and examples from source](#examples) or [initialize a project from a local checkout](#standalone-project).
+**Match the CLI to the SDK.** This guide covers [v0.11.0](https://github.com/opncool/cell-sdk/releases/tag/v0.11.0). The release includes archives for Apple Silicon, Linux x64 and Windows x64, plus `SHA256SUMS`. If you already have a matching executable on `PATH`, skip the installer. You can also [test the SDK and examples from source](#examples) or [initialize a project from a local checkout](#standalone-project).
 
 **Install a published CLI.** On Apple Silicon, x64 Linux, or WSL2 x64, start here once you have [Git, system build tools, and rustup](#platforms). The commands below select the latest release for a new project. For an existing project, use the version matching its SDK.
 
@@ -595,7 +595,7 @@ Limits must be positive integers. For [hosted HTTP limits](#hosted-http-limits),
 
 For batch processing, measure the serialized request including escaping and encoding. Parsing, transformation and serialization consume memory and compute independently of the byte limits.
 
-The default `ephemeral` mode isolates each request. For trusted services you've tested with long-running I/O, you can choose `shared` mode. Keep the handler stateless in both modes.
+The default `ephemeral` mode isolates each request. For trusted services you've tested with long-running I/O, you can choose `shared` mode. Keep the handler stateless in both modes. Requests with verified Workspace membership always use a fresh instance so that no request shares its membership or stream handles.
 
 ```json
 {
@@ -741,7 +741,7 @@ In `invoke --json`, `status` is the outer HTTP status, `business_status` is the 
 
 ## Add user sign-in to a Cell
 
-Version 0.10.0 includes the web and Mini Program SDK in `crates/cell-sdk/js/identity.mjs` and a bookshelf example in `examples/folio`. You can build and package Folio locally. Live sign-in requires a hosted environment with application identity, a bound Realm and a registered sign-in application. Put the matching CLI on your PATH, run `cell login` and deploy the example in your own Space. Replace `reader-demo` with its name throughout.
+Version 0.11.0 includes the web and Mini Program SDK in `crates/cell-sdk/js/identity.mjs` and a bookshelf example in `examples/folio`. You can build and package Folio locally. Live sign-in requires a hosted environment with application identity, a bound Realm and a registered sign-in application. Put the matching CLI on your PATH, run `cell login` and deploy the example in your own Space. Replace `reader-demo` with its name throughout.
 
 ```sh
 cell pack --manifest-dir examples/folio --output folio.tar.gz
@@ -865,7 +865,7 @@ For direct clients, POST the action in the JSON body to `/applications/{space}/a
 | `transfer`, `cancel_transfer`, `accept_transfer` | The Owner selects a current member by `account_id`. The Owner can cancel, or the recipient can accept within 24 hours. Use `offer_id` from `transfer.id` for either action. All three require the current `version`. On acceptance the former Owner becomes an Editor. |
 | `delete`, `close` | Require explicit confirmation with `confirm: true`. An Owner must transfer or delete each owned team before closing their account, including resolution of frozen teams with the Realm administrator. |
 
-Use the verified `user.realm_id` and `user.workspace.id` for document keys and plan or quota lookups. Authorize every operation using the current role. Team Docs lets Viewers read and requires Editor or Owner to write. Your application sets quotas, enforces subscriptions and decides when to erase business data. Leaving or deleting a Workspace does not erase its documents automatically.
+In Rust, read the verified `(id, role)` pair from `user.workspace`. Use [Workspace data scope](#workspace-storage) for documents, plans and quota lookups. Authorize every operation using the current role. Team Docs lets Viewers read and save their own reading position. Only Editors and Owners can replace the shared text. Your application sets quotas, enforces subscriptions and decides when to erase business data. Leaving or deleting a Workspace does not erase its documents automatically.
 
 In **App identity → Workspaces**, a Realm administrator can inspect membership, invitation history and transfer status. Freezing a Workspace blocks its use, cancels an outstanding transfer and revokes pending invitations. Restoration rechecks membership on the next request. Issue fresh invitations where needed. Both changes require a reason and appear in Audit.
 
@@ -991,7 +991,7 @@ A Space owner can add one HTTPS alias under **Space Settings → General**. Use 
 
 Keep the CNAME for automatic renewal. Renaming the Space preserves the alias. To disconnect, remove the binding, wait until removal finishes, then delete the DNS record. Rebinding requires a new target.
 
-With Cell CLI v0.10.0, use the same Space ID for each step. After binding, add the returned CNAME before requesting a check. Repeat `get` until the status is `active`.
+With Cell CLI v0.11.0, use the same Space ID for each step. After binding, add the returned CNAME before requesting a check. Repeat `get` until the status is `active`.
 
 ```sh
 cell space domain bind apps.example.com --space "$SPACE_ID"
@@ -1129,7 +1129,59 @@ curl --config "$CURL_CONFIG" --fail --get "$CELL_BASE/download" \
 
 Cell provides configuration, standard KV, capacity KV, Tables, Documents and Files. Use `cell_sdk` or the versioned WIT interface in a handler. Use `cell resource` or the Cell API for scripts, debugging and integration tests. Cell supplies the Space context and checks permissions. Read Variables and Secrets by key without duplicating names in `cell.json`. The same code works with local project data and a deployed Space.
 
-`v0.10.0` includes `cell_sdk::config`, `cell_sdk::resources`, asynchronous WIT and `cell resource`. Start with the [working example](#resources-live). Later examples marked as pseudocode illustrate design choices. For exact signatures, use the SDK types for your version.
+`v0.11.0` includes `cell_sdk::config`, `cell_sdk::resources`, asynchronous WIT and `cell resource`. Start with the [working example](#resources-live). Later examples marked as pseudocode illustrate design choices. For exact signatures, use the SDK types for your version.
+
+<a id="workspace-storage"></a>
+
+### Isolate application data by Workspace
+
+A Space holds resources and trusted code. A Realm manages accounts. A Workspace identifies one team in that Realm. Use the same keys and paths in each Workspace. The host binds the current Space, Realm, Workspace and member to the request. For example, two teams can both save `team-docs/document` and see different content.
+
+| Resource | Shared within the Space | Isolated by Workspace |
+| --- | --- | --- |
+| Standard KV | `resources::kv()` | `resources::workspace()?.kv()` |
+| Capacity KV | `resources::capacity()` | `resources::workspace()?.capacity()` |
+| Files | `resources::files()` | `resources::workspace()?.files()` |
+| Tables and Documents | Create with the default Data scope | Select **Workspace** in **New table** or **New collection**, or send `"data_scope":"workspace"` when creating the definition. Open it by name in the handler. |
+
+```rust
+use cell_sdk::resources::{self, Model};
+use serde_json::Value;
+
+async fn load_team() -> resources::Result<(Option<String>, Value)> {
+    let text = resources::workspace()?.kv().get::<String>("team-docs/document").await?;
+    let notes = resources::open(Model::Documents, "team_notes", None).await?;
+    let page = notes.query(serde_json::json!({})).await?;
+    Ok((text, page))
+}
+```
+
+The caller sends an application session and chooses a team using `X-Cell-Workspace`. The host verifies membership on each request. Missing, frozen or revoked membership blocks Workspace data access. Never retry an authorization failure using a shared handle. The application decides what each role can do. Restrict edits to authorized users even when storage would accept them.
+
+Tables and collections have one immutable scope and share a definition across teams. Use the console or `cell resource` without a Workspace target to manage that definition. In the handler, `handle.data_scope()` reports the scope. Records, business keys, indexes, counts, versions and references follow the definition. References, joins and transactions must stay within a single scope. For raw KV, capacity and file calls, add `"data_scope":"workspace"` to each operation's arguments, including each batch item's `body` and stream options. Guest arguments cannot select a Realm, Workspace or member ID.
+
+Use the same file handle scope for upload creation, completion and cancellation. Keep signed upload and download URLs private. They can remain usable for up to 15 minutes, until `expires_at`, even after a membership change. Check permissions again before serving a new URL. A direct upload still needs an authorized completion call before publication. Use server-mediated streaming when every new download must check membership.
+
+For a local test, open `examples/team-docs` and choose three distinct UUIDs. In one terminal start a test member with access to two teams. In another terminal in the same directory, use the same IDs with `cell invoke`. These flags use a temporary local credential. They require no cloud session.
+
+```sh
+# Terminal 1
+cell dev --realm "$REALM" --workspace "$NORTH" --workspace "$SOUTH" --workspace-role editor
+
+# Terminal 2
+cell invoke /document --workspace "$NORTH" -X PUT --body-json '{"text":"North only"}'
+cell invoke /document --workspace "$SOUTH"    # text is null in a new team
+cell resource documents open_or_create --input - <<'JSON'
+{"name":"team_notes","data_scope":"workspace","schema":{}}
+JSON
+cell resource kv get --realm "$REALM" --workspace "$NORTH" --input - <<'JSON'
+{"key":"team-docs/document"}
+JSON
+```
+
+Use `cell resource --cloud --space <SPACE>` with the same target flags for an authorized operator. The cloud API checks Space data permission and the target Realm and Workspace. Realm administration alone grants no access to business records. Workspace ownership, membership and Space management are independent.
+
+Existing data stays in the Space. A custom `workspace_id` column or key prefix has no automatic effect. For migration, pause writes, back up the source and create new Workspace definitions. Copy each team's records and objects to its verified target, preserving a mapping for generated IDs and references. Compare per-team counts, contents and file checksums, and check that another team cannot read the same records. Switch the application only after validation. Keep the original data until rollback is no longer needed. Renaming, transferring or deleting a Workspace does not erase its business data.
 
 <a id="resources-live"></a>
 
@@ -1167,7 +1219,7 @@ printf '%s' '{"cell":"checkout"}' | cell resource config list --cloud --space sh
 cell resource tables list --cloud --space shop
 ```
 
-You can also create a Cell and set its secrets before the first deployment. Cloud operations check your current membership permissions on each request. Cells in one Space share tables, collections, KV and files. Deployment includes project settings from `cell.json` and leaves `.env` and `.cell/resources/` on your machine. Use a dedicated test Space for cloud writes and transactions. Without `--cloud`, resource commands connect only to the local project session.
+You can also create a Cell and set its secrets before the first deployment. Cloud operations check your current membership permissions on each request. Cells in one Space share tables, collections, KV and files by default. Choose [Workspace data scope](#workspace-storage) for application tenants. Deployment includes project settings from `cell.json` and leaves `.env` and `.cell/resources/` on your machine. Use a dedicated test Space for cloud writes and transactions. Without `--cloud`, resource commands connect only to the local project session.
 
 #### Configure checkout and place orders
 
@@ -1225,7 +1277,7 @@ async fn receive(sku: &str) -> resources::Result<Value> {
 
 A handle keeps the resource model and identity. `handle.call(action, json!(...))` supplies the target and, for Tables, the schema view. With `resources::call(Model::Tables, action, &params)` or a tool request, include `name` or the identity from the handle in the parameters. A table and a collection can share a name. Guest code cannot switch Spaces.
 
-In WIT package `cell:platform@1.0.0`, the `application` world imports `resources`. Its asynchronous `call` takes a model, action and JSON text. The reply preserves `status`, `request-id` and `json`. SDK storage calls run in the guest instance.
+In WIT package `cell:platform@1.0.0`, the `application` world imports `resources`. Its asynchronous `call` takes a model, action and JSON text. For direct bindings, call `require-workspace` before using Workspace handles. Encode arguments as a JSON object. The reply preserves `status`, `request-id` and `json`. SDK storage calls run in the guest instance.
 
 | Resource or operation | Input and result |
 | --- | --- |
@@ -1250,7 +1302,7 @@ In WIT package `cell:platform@1.0.0`, the `application` world imports `resources
 
 `resources::write_stream(Model::Files, json!({"path":"reports/a","upload_id":operation_id}))` returns a writer. Await `send(&bytes).await` for each chunk before sending the next, then call `finish().await`. Dropping an unfinished writer cancels the stream. Use `resources::read_stream(Model::Files,json!({"path":"reports/a"}))` and `next_chunk().await` to read. For capacity KV, use `Model::Capacity` and `key`. Check the outcome of interrupted writes before attempting them again, including direct uploads.
 
-The local Cell API uses `/_cell/resources/{resource}/{action}` with credentials from the active development session. Prefer the CLI for session access. The authenticated cloud route is `/spaces/{space_id}/resources/{resource}/{action}`.
+Management data routes start with `/_cell/resources/v2` locally and `/spaces/{space_id}/resources/v2` in the cloud. Append `/{resource}/{action}` for shared data or structural changes. Append `/workspaces/{realm_id}/{workspace_id}/{resource}/{action}` to target a single Workspace. Append `/config/{action}` for configuration. Prefer the CLI for session access.
 
 - Ordinary operations accept JSON via POST.
 - POST `read_stream` with JSON to receive raw bytes.
@@ -1269,10 +1321,10 @@ For failures, inspect `status`, `name`, `message`, `data` and the request ID. A 
 
 **Cells in a Space trust one another and share data by default.** If `checkout` writes orders, KV entries, documents and invoice files, `reports` in the same Space can read and write them by table name, key, collection name or path. Adding a Cell requires no per-resource bindings, storage keys or grants.
 
-Use separate Spaces for applications that need isolation. The host determines the Space independently of request parameters. The application must still authorize each user to access an order or download an invoice.
+Use separate Spaces for mutually untrusted code. Use Workspace data scope for tenants of the same application. The host determines the Space independently of request parameters. The application must still authorize each user to access an order or download an invoice.
 
 ```rust
-// Pseudocode. See the working example above for v0.10.0 signatures.
+// Pseudocode. See the working example above for v0.11.0 signatures.
 use cell_sdk::{config, kv, tables, documents, files};
 
 let state = kv::standard();
@@ -1399,7 +1451,7 @@ Use Tables for structured data with uniqueness or relationship constraints. Reus
 
 #### Declare table names and constraints in Rust
 
-Several shops can share one order table. The `#[table]` macros and typed queries below are **pseudocode**. In v0.10.0, implement `resources::TableModel` with `NAME` and `schema()` to declare the logical table name and JSON schema. See the [working example](#resources-live) and `examples/checkout`.
+Several shops can share one order table. The `#[table]` macros and typed queries below are **pseudocode**. In v0.11.0, implement `resources::TableModel` with `NAME` and `schema()` to declare the logical table name and JSON schema. See the [working example](#resources-live) and `examples/checkout`.
 
 Each index, primary key or unique key can contain **one to four fields**, compared in declaration order. The table itself can have more fields. An empty or five-column key fails creation or migration and leaves an existing definition in effect.
 
@@ -2019,7 +2071,7 @@ A stale write returns a conflict with available version information. A Viewer wh
 
 ### Run the nine checkout scenarios
 
-The scenarios below use the `v0.10.0` source and a matching CLI. For exact calls, use the [SDK, commands and parameters](#resources-live) and `examples/checkout/src/` in that kit.
+The scenarios below use the `v0.11.0` source and a matching CLI. For exact calls, use the [SDK, commands and parameters](#resources-live) and `examples/checkout/src/` in that kit.
 
 Start a [local session](#resources-live) in a fresh copy of the example. Open another terminal in the same directory. Use dedicated test data because changes persist in the project. See `_cell/openapi.json` for the HTTP contract. You can deploy the same source to an isolated Space.
 

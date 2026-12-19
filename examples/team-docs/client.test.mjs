@@ -14,6 +14,10 @@ test("switching teams cannot redirect an open document or a pending save", async
   })
   assert.equal((await studio.read()).workspace, "north")
   assert.equal((await studio.plan()).path, "/plan")
+  assert.equal((await studio.progress()).workspace, "north")
+  assert.deepEqual(await store.saveProgress(7), {
+    cell: "team-docs", path: "/progress", method: "PUT", data: { offset: 7 }, workspace: "south",
+  })
   assert.equal((await store.clear()).method, "DELETE")
 })
 

@@ -1,9 +1,15 @@
 package cell:platform@1.0.0;
 
-/// Calls run in the host's authenticated Space. No service credentials or URL cross this ABI.
+/// Calls use the authenticated Space and the current request's verified membership.
+/// Set data_scope to "workspace" in KV, capacity and file arguments (including
+/// stream options). Tables and documents route by definition. Never send user,
+/// Realm, Workspace or Space identifiers as routing arguments.
 interface resources {
     enum model { kv, capacity, tables, documents, files, transaction, batch }
     record reply { status: u16, request-id: string, json: string }
+    /// Before using Workspace handles require the host's verified membership.
+    /// This call neither selects a tenant nor changes the default Space.
+    require-workspace: func() -> result<_,reply>;
     /// A handle owns a single HTTP body. Dropping it cancels further transfer.
     resource reader {
         next: async func() -> result<option<list<u8>>,reply>;

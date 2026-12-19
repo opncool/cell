@@ -3,8 +3,10 @@ use cell_sdk::{Method, Request, Response, User, resources};
 use serde::Deserialize;
 use serde_json::json;
 
+const DOCUMENT: &str = "team-docs/document";
+const PLAN: &str = "team-docs/plan";
+
 struct Team<'a> {
-    realm: &'a str,
     id: &'a str,
     role: &'a str,
 }
@@ -14,16 +16,7 @@ impl<'a> Team<'a> {
         let (id, role @ ("owner" | "editor" | "viewer")) = user.workspace? else {
             return None;
         };
-        Some(Self {
-            realm: user.realm_id,
-            id,
-            role,
-        })
-    }
-
-    // Both keys survive changes in membership and ownership.
-    fn key(&self, item: &str) -> String {
-        format!("team-docs/{}/{}/{item}", self.realm, self.id)
+        Some(Self { id, role })
     }
 
     fn can_write(&self) -> bool {
@@ -54,6 +47,12 @@ struct Document {
     text: String,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Progress {
+    offset: u32,
+}
+
 fn failure(status: u16, name: &str) -> Response {
     Response::json(status, &json!({"name": name}))
 }
@@ -65,13 +64,11 @@ async fn respond(req: Request) -> resources::Result<Response> {
     let Some(team) = Team::from_user(user) else {
         return Ok(failure(403, "WORKSPACE_REQUIRED"));
     };
-    let kv = resources::kv();
-    let key = team.key("document");
-    let plan = async {
-        kv.get::<Plan>(&team.key("plan"))
-            .await
-            .map(Option::unwrap_or_default)
-    };
+    // The runtime binds the workspace. Only the per-reader part of the key
+    // comes from our application, using the verified account, never the body.
+    let kv = resources::workspace()?.kv();
+    let progress = || format!("team-docs/progress/{}", user.id);
+    let plan = async { kv.get::<Plan>(PLAN).await.map(Option::unwrap_or_default) };
     Ok(match (req.path(), req.method()) {
         ("/plan", Method::Get) => {
             let plan = plan.await?;
@@ -87,7 +84,7 @@ async fn respond(req: Request) -> resources::Result<Response> {
             )
         }
         ("/document", Method::Get) => {
-            let text = kv.get::<String>(&key).await?;
+            let text = kv.get::<String>(DOCUMENT).await?;
             Response::json(200, &json!({"text": text}))
         }
         ("/document", Method::Put) => {
@@ -100,17 +97,33 @@ async fn respond(req: Request) -> resources::Result<Response> {
             if doc.text.len() > plan.await?.quota() {
                 return Ok(failure(413, "QUOTA_EXCEEDED"));
             }
-            kv.set(&key, doc.text).await?;
+            kv.set(DOCUMENT, doc.text).await?;
             Response::json(200, &json!({"saved": true}))
         }
         ("/document", Method::Delete) => {
             if team.role != "owner" {
                 return Ok(failure(403, "OWNER_REQUIRED"));
             }
-            kv.delete(&key).await?;
+            kv.delete(DOCUMENT).await?;
             Response::json(200, &json!({"deleted": true}))
         }
-        ("/document" | "/plan", _) => failure(405, "METHOD_NOT_ALLOWED"),
+        ("/progress", Method::Get) => {
+            let offset = kv.get::<u32>(&progress()).await?.unwrap_or_default();
+            Response::json(200, &json!({"offset": offset}))
+        }
+        ("/progress", Method::Put) => {
+            let Ok(Progress { offset }) = req.json() else {
+                return Ok(failure(400, "INVALID_PROGRESS"));
+            };
+            // Viewers may update their own reading progress.
+            if offset == 0 {
+                kv.delete(&progress()).await?;
+            } else {
+                kv.set(&progress(), offset).await?;
+            }
+            Response::json(200, &json!({"offset": offset}))
+        }
+        ("/document" | "/plan" | "/progress", _) => failure(405, "METHOD_NOT_ALLOWED"),
         _ => failure(404, "NOT_FOUND"),
     })
 }
@@ -139,22 +152,11 @@ mod tests {
     }
 
     #[test]
-    fn storage_follows_the_team_not_the_owner_or_sign_in_app() {
-        let mut actor = user();
-        let keys = |actor| {
-            let team = Team::from_user(actor).unwrap();
-            (team.key("document"), team.key("plan"))
-        };
-        let original = keys(actor);
-        actor.id = "lee";
-        actor.application_id = "mini";
-        actor.workspace = Some(("north", "editor"));
-        assert_eq!(original, keys(actor));
-        actor.workspace = Some(("south", "editor"));
-        assert_ne!(original, keys(actor));
-        actor.workspace = Some(("north", "owner"));
-        actor.realm_id = "another";
-        assert_ne!(original, keys(actor));
+    fn progress_uses_the_callers_account_only() {
+        for field in ["user_id", "workspace_id", "role"] {
+            assert!(serde_json::from_value::<Progress>(json!({"offset":5,field:"other"})).is_err());
+        }
+        assert!(serde_json::from_value::<Progress>(json!({"offset":-1})).is_err());
     }
 
     #[test]

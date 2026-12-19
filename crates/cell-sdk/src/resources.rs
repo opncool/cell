@@ -1,4 +1,4 @@
-//! Cell resources scoped to the current Space.
+//! Cell resources scoped to the current Space or verified Workspace.
 //! The SDK uses the versioned Cell component interface. For scripts and
 //! integration tests, use the corresponding Cell API or `cell resource` commands.
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -121,14 +121,62 @@ pub struct SetOptions<'a> {
     pub ttl_seconds: Option<u64>,
     pub keep_ttl: bool,
 }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DataScope {
+    #[default]
+    Space,
+    Workspace,
+}
+
+impl DataScope {
+    fn arguments(self, mut body: Value) -> Value {
+        if self == Self::Workspace {
+            body["data_scope"] = "workspace".into();
+        }
+        body
+    }
+
+    async fn call(self, target: Model, action: &str, body: Value) -> Result<Value> {
+        call(target, action, &self.arguments(body)).await
+    }
+}
+
+/// Select the current verified membership. Every operation is checked by
+/// the host. Missing membership returns a resource error.
 #[derive(Clone, Copy)]
-pub struct Kv;
+pub struct Workspace(());
+pub fn workspace() -> Result<Workspace> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        bindings::cell::platform::resources::require_workspace().map_err(stream_error)?;
+        Ok(Workspace(()))
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        Err(Error::local("missing_component_host"))
+    }
+}
+impl Workspace {
+    pub fn kv(self) -> Kv {
+        Kv(DataScope::Workspace)
+    }
+    pub fn capacity(self) -> Capacity {
+        Capacity(DataScope::Workspace)
+    }
+    pub fn files(self) -> Files {
+        Files(DataScope::Workspace)
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct Kv(DataScope);
 pub fn kv() -> Kv {
-    Kv
+    Kv(DataScope::Space)
 }
 impl Kv {
     pub async fn get_entry<T: DeserializeOwned>(self, key: &str) -> Result<Option<Entry<T>>> {
-        match call(Model::Kv, "get", &json!({"key":key})).await {
+        match self.0.call(Model::Kv, "get", json!({"key":key})).await {
             Ok(v) => decode(v).map(Some),
             Err(e) if e.status == 404 && e.name == "not_found" => Ok(None),
             Err(e) => Err(e),
@@ -150,24 +198,29 @@ impl Kv {
             serde_json::to_value(options).map_err(|_| Error::local("invalid_options"))?;
         input["key"] = Value::String(key.into());
         input["value"] = serde_json::to_value(value).map_err(|_| Error::local("encoding_error"))?;
-        call(Model::Kv, "set", &input).await
+        self.0.call(Model::Kv, "set", input).await
     }
     pub async fn incr(self, key: &str, delta: i64) -> Result<Value> {
-        call(Model::Kv, "incr", &json!({"key":key,"delta":delta})).await
+        self.0
+            .call(Model::Kv, "incr", json!({"key":key,"delta":delta}))
+            .await
     }
     pub async fn delete(self, key: &str) -> Result<Value> {
-        call(Model::Kv, "delete", &json!({"key":key})).await
+        self.0.call(Model::Kv, "delete", json!({"key":key})).await
     }
     pub async fn delete_if_version(self, key: &str, version: &str) -> Result<Value> {
-        call(
-            Model::Kv,
-            "delete_if_version",
-            &json!({"key":key,"if_version":version}),
-        )
-        .await
+        self.0
+            .call(
+                Model::Kv,
+                "delete_if_version",
+                json!({"key":key,"if_version":version}),
+            )
+            .await
     }
     pub async fn list(self, prefix: &str, after: Option<&str>, page_size: u64) -> Result<Value> {
-        call(Model::Kv, "list", &listing(prefix, after, page_size)).await
+        self.0
+            .call(Model::Kv, "list", listing(prefix, after, page_size))
+            .await
     }
 }
 
@@ -176,8 +229,13 @@ pub struct Handle {
     model: Model,
     id: String,
     view: String,
+    data_scope: DataScope,
 }
 impl Handle {
+    /// The immutable definition scope returned by the host.
+    pub fn data_scope(&self) -> DataScope {
+        self.data_scope
+    }
     pub fn id(&self) -> &str {
         &self.id
     }
@@ -233,6 +291,7 @@ pub async fn open(model: Model, name: &str, create: Option<&Value>) -> Result<Ha
         model,
         id: decode(response[field].clone())?,
         view: decode(response["version"].clone())?,
+        data_scope: decode(response["data_scope"].clone())?,
     })
 }
 
@@ -364,9 +423,9 @@ pub async fn write_stream(model: Model, options: Value) -> Result<Writer> {
 }
 
 #[derive(Clone, Copy)]
-pub struct Capacity;
+pub struct Capacity(DataScope);
 pub fn capacity() -> Capacity {
-    Capacity
+    Capacity(DataScope::Space)
 }
 
 fn conditional(mut args: Value, version: Option<&str>) -> Value {
@@ -384,7 +443,11 @@ fn listing(prefix: &str, after: Option<&str>, page_size: u64) -> Value {
 }
 impl Capacity {
     pub async fn get<T: DeserializeOwned>(self, key: &str) -> Result<Option<T>> {
-        match call(Model::Capacity, "get", &json!({"key":key})).await {
+        match self
+            .0
+            .call(Model::Capacity, "get", json!({"key":key}))
+            .await
+        {
             Ok(v) => decode(
                 v.get("value")
                     .cloned()
@@ -406,41 +469,64 @@ impl Capacity {
         if let Some(ttl) = ttl_seconds {
             args["ttl_seconds"] = ttl.into();
         }
-        call(Model::Capacity, "set", &args).await
+        self.0.call(Model::Capacity, "set", args).await
     }
     pub async fn stat(self, key: &str) -> Result<Value> {
-        call(Model::Capacity, "stat", &json!({"key":key})).await
+        self.0
+            .call(Model::Capacity, "stat", json!({"key":key}))
+            .await
     }
     pub async fn delete(self, key: &str) -> Result<Value> {
-        call(Model::Capacity, "delete", &json!({"key":key})).await
+        self.0
+            .call(Model::Capacity, "delete", json!({"key":key}))
+            .await
     }
     pub async fn list(self, prefix: &str, after: Option<&str>, page_size: u64) -> Result<Value> {
-        call(Model::Capacity, "list", &listing(prefix, after, page_size)).await
+        self.0
+            .call(Model::Capacity, "list", listing(prefix, after, page_size))
+            .await
+    }
+    pub async fn read_stream(self, key: &str) -> Result<Reader> {
+        read_stream(Model::Capacity, self.0.arguments(json!({"key":key}))).await
+    }
+    pub async fn write_stream(self, key: &str, ttl_seconds: Option<u64>) -> Result<Writer> {
+        let mut args = json!({"key":key});
+        if let Some(ttl) = ttl_seconds {
+            args["ttl_seconds"] = ttl.into();
+        }
+        write_stream(Model::Capacity, self.0.arguments(args)).await
     }
 }
 #[derive(Clone, Copy)]
-pub struct Files;
+pub struct Files(DataScope);
 pub fn files() -> Files {
-    Files
+    Files(DataScope::Space)
 }
 
 impl Files {
     pub async fn stat(self, path: &str) -> Result<Value> {
-        call(Model::Files, "stat", &json!({"path":path})).await
+        self.0
+            .call(Model::Files, "stat", json!({"path":path}))
+            .await
     }
     pub async fn list(self, prefix: &str, after: Option<&str>, page_size: u64) -> Result<Value> {
-        call(Model::Files, "list", &listing(prefix, after, page_size)).await
+        self.0
+            .call(Model::Files, "list", listing(prefix, after, page_size))
+            .await
     }
     pub async fn delete(self, path: &str) -> Result<Value> {
-        call(Model::Files, "delete", &json!({"path":path})).await
+        self.0
+            .call(Model::Files, "delete", json!({"path":path}))
+            .await
     }
     pub async fn delete_if_version(self, path: &str, version: &str) -> Result<Value> {
-        call(
-            Model::Files,
-            "delete_if_version",
-            &json!({"path":path,"if_version":version}),
-        )
-        .await
+        self.0
+            .call(
+                Model::Files,
+                "delete_if_version",
+                json!({"path":path,"if_version":version}),
+            )
+            .await
     }
     pub async fn create_upload(
         self,
@@ -448,31 +534,32 @@ impl Files {
         upload_id: &str,
         if_version: Option<&str>,
     ) -> Result<Value> {
-        call(
-            Model::Files,
-            "create_upload",
-            &conditional(json!({"path":path,"upload_id":upload_id}), if_version),
-        )
-        .await
+        self.0
+            .call(
+                Model::Files,
+                "create_upload",
+                conditional(json!({"path":path,"upload_id":upload_id}), if_version),
+            )
+            .await
     }
     pub async fn complete_upload(self, upload_id: &str) -> Result<Value> {
-        call(
-            Model::Files,
-            "complete_upload",
-            &json!({"upload_id":upload_id}),
-        )
-        .await
+        self.0
+            .call(
+                Model::Files,
+                "complete_upload",
+                json!({"upload_id":upload_id}),
+            )
+            .await
     }
     pub async fn abort_upload(self, upload_id: &str) -> Result<Value> {
-        call(
-            Model::Files,
-            "abort_upload",
-            &json!({"upload_id":upload_id}),
-        )
-        .await
+        self.0
+            .call(Model::Files, "abort_upload", json!({"upload_id":upload_id}))
+            .await
     }
     pub async fn presign_read(self, path: &str) -> Result<Value> {
-        call(Model::Files, "presign_read", &json!({"path":path})).await
+        self.0
+            .call(Model::Files, "presign_read", json!({"path":path}))
+            .await
     }
     /// Generate and retain a fresh upload UUID before writing. After an
     /// interrupted finish, verify the same UUID with complete_upload.
@@ -484,9 +571,15 @@ impl Files {
     ) -> Result<Writer> {
         write_stream(
             Model::Files,
-            conditional(json!({"path":path,"upload_id":upload_id}), if_version),
+            self.0.arguments(conditional(
+                json!({"path":path,"upload_id":upload_id}),
+                if_version,
+            )),
         )
         .await
+    }
+    pub async fn read_stream(self, path: &str) -> Result<Reader> {
+        read_stream(Model::Files, self.0.arguments(json!({"path":path}))).await
     }
 }
 
@@ -552,7 +645,7 @@ pub trait TableModel {
 
 /// A reference to the stable record identity, independent of the business key.
 /// The type identifies the intended model in Rust. The service checks that the
-/// referenced record exists in the target table and current Space on write.
+/// referenced record exists in the target table and current data scope on write.
 #[derive(Serialize)]
 #[serde(transparent)]
 pub struct Ref<'a, T: TableModel> {
@@ -589,5 +682,30 @@ pub async fn open_table<T: TableModel>() -> Result<Handle> {
         model: Model::Tables,
         id: decode(response["table_id"].clone())?,
         view: decode(response["version"].clone())?,
+        data_scope: decode(response["data_scope"].clone())?,
     })
+}
+
+#[cfg(test)]
+mod scope_tests {
+    use super::*;
+
+    #[test]
+    fn workspace_binary_and_json_operations_share_the_same_selector() {
+        assert!(workspace().is_err());
+        let workspace = Workspace(());
+        for scope in [
+            workspace.kv().0,
+            workspace.capacity().0,
+            workspace.files().0,
+        ] {
+            assert_eq!(
+                scope.arguments(json!({})),
+                json!({"data_scope":"workspace"})
+            );
+        }
+        for scope in [kv().0, capacity().0, files().0] {
+            assert_eq!(scope.arguments(json!({})), json!({}));
+        }
+    }
 }
