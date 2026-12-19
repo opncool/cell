@@ -22,6 +22,12 @@ Use the original account or scoped token with `GET /identity-operations/{operati
 
 Save one-time credentials at issuance. Replaying the same `POST /tokens` idempotency key after issuance returns 409 `TOKEN_ALREADY_ISSUED`. If the secret was lost, revoke the token before requesting a replacement. A replay of Cell creation also omits the original secret.
 
+### Manage scoped application data
+
+Use the [data scope guide](development.md#user-storage) for SDK handles and local development. An authorized Space data operator can POST to `/spaces/{space_id}/resources/v2/users/list` or `/spaces/{space_id}/resources/v2/workspaces/list` with optional `realm_id`, `query`, `page_index`, `page_size` and a matching `user_id` or `workspace_id`. Each directory returns a page of active targets with the Realm ID, target ID, name and status.
+
+Under the same `/spaces/{space_id}/resources/v2` prefix, use `/users/{realm_id}/{user_id}/{resource}/{action}` for a single account or `/workspaces/{realm_id}/{workspace_id}/{resource}/{action}` for a team. Scoped operations check current authorization and target availability, and record an audit event. Shared data and schema operations use `/{resource}/{action}`. Manage application identity separately. A Realm grant alone gives no access to business records.
+
 ### Space deletion and account closure
 
 Use a personal session for these HTTP operations. Web writes include the current CSRF token. Identify each Space by its stable UUID. A Space deletion affects all members’ work there. Closing an account has separate confirmation and scope.

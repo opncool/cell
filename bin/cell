@@ -14,7 +14,7 @@ CELL_DOWNLOAD_BASE_URL="${CELL_DOWNLOAD_BASE_URL:-}"
 #
 # Environment overrides:
 #   CELL_BIN                 Use an existing local cell binary directly
-#   CELL_VERSION             Override version from VERSION file (e.g. v0.11.0)
+#   CELL_VERSION             Override version from VERSION file (e.g. v0.12.0)
 #   CELL_CACHE_DIR           Override binary cache root (default: <repo>/.local/bin)
 #   CELL_DOWNLOAD_BASE_URL   Override download base URL (default: GitHub Releases)
 

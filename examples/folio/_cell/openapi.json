@@ -117,6 +117,33 @@
             }
           }
         }
+      },
+      "delete": {
+        "operationId": "folio_delete_note",
+        "summary": "Delete the private note",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "deleted"
+                  ],
+                  "properties": {
+                    "deleted": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in to the selected application."
+          }
+        }
       }
     },
     "/progress": {
@@ -189,6 +216,33 @@
             }
           }
         }
+      },
+      "delete": {
+        "operationId": "folio_delete_progress",
+        "summary": "Delete private reading progress",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "deleted"
+                  ],
+                  "properties": {
+                    "deleted": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in to the selected application."
+          }
+        }
       }
     },
     "/shelf": {
@@ -259,6 +313,33 @@
                 "$ref": "#/components/schemas/Entry"
               }
             }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "folio_delete_shelf",
+        "summary": "Delete the private bookshelf",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "deleted"
+                  ],
+                  "properties": {
+                    "deleted": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in to the selected application."
           }
         }
       }
@@ -341,6 +422,37 @@
             }
           }
         }
+      },
+      "delete": {
+        "operationId": "folio_delete_family",
+        "summary": "Delete the family bookshelf",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "deleted"
+                  ],
+                  "properties": {
+                    "deleted": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in to the selected application."
+          },
+          "403": {
+            "description": "Insufficient family access."
+          }
+        },
+        "description": "Select a family with the X-Cell-Workspace transport header. Changes require owner or editor access."
       }
     }
   },

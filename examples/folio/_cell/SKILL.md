@@ -1,6 +1,6 @@
 ---
 name: folio
-description: Read and replace a reader’s private note, reading progress, bookshelf, or shared family reading list on a deployed Folio Cell.
+description: Read, replace and delete a reader’s private note, reading progress, bookshelf, or shared family reading list on a deployed Folio Cell.
 ---
 
 # Folio
@@ -13,5 +13,6 @@ Keep credentials out of arguments, URLs and output.
 
 Read `/note`, `/progress`, `/shelf` or `/family` with GET. A missing entry has null text.
 PUT replaces the entire entry with the supplied JSON text field, up to 8192 UTF-8 bytes.
-Only a family owner or editor can replace the shared entry. A reader's private entries
-are shared between Folio instances in the same Space and Realm.
+DELETE removes the selected entry. Only a family owner or editor can change the shared entry.
+Private entries follow the signed-in reader within the same Space and Realm.
+Switching families leaves the reader's private entries unchanged.

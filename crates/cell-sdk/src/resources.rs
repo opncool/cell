@@ -1,4 +1,4 @@
-//! Cell resources scoped to the current Space or verified Workspace.
+//! Cell resources scoped to the current Space, verified application user or Workspace.
 //! The SDK uses the versioned Cell component interface. For scripts and
 //! integration tests, use the corresponding Cell API or `cell resource` commands.
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -126,19 +126,46 @@ pub struct SetOptions<'a> {
 pub enum DataScope {
     #[default]
     Space,
+    User,
     Workspace,
 }
 
 impl DataScope {
     fn arguments(self, mut body: Value) -> Value {
-        if self == Self::Workspace {
-            body["data_scope"] = "workspace".into();
+        if self != Self::Space {
+            body["data_scope"] = json!(self);
         }
         body
     }
 
     async fn call(self, target: Model, action: &str, body: Value) -> Result<Value> {
         call(target, action, &self.arguments(body)).await
+    }
+}
+
+/// Select the verified account, with or without an active Workspace.
+#[derive(Clone, Copy)]
+pub struct User(());
+pub fn user() -> Result<User> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        bindings::cell::platform::resources::require_user().map_err(stream_error)?;
+        Ok(User(()))
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        Err(Error::local("missing_component_host"))
+    }
+}
+impl User {
+    pub fn kv(self) -> Kv {
+        Kv(DataScope::User)
+    }
+    pub fn capacity(self) -> Capacity {
+        Capacity(DataScope::User)
+    }
+    pub fn files(self) -> Files {
+        Files(DataScope::User)
     }
 }
 
@@ -691,7 +718,14 @@ mod scope_tests {
     use super::*;
 
     #[test]
-    fn workspace_binary_and_json_operations_share_the_same_selector() {
+    fn binary_and_json_operations_share_the_same_selector() {
+        assert!(user().is_err());
+        let user = User(());
+        for scope in [user.kv().0, user.capacity().0, user.files().0] {
+            assert_eq!(scope.arguments(json!({})), json!({"data_scope":"user"}));
+        }
+        assert_eq!(decode::<DataScope>(json!("user")).unwrap(), DataScope::User);
+        assert!(decode::<DataScope>(json!("unknown")).is_err());
         assert!(workspace().is_err());
         let workspace = Workspace(());
         for scope in [

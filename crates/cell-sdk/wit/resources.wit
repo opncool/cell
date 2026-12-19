@@ -1,12 +1,14 @@
 package cell:platform@1.0.0;
 
-/// Calls use the authenticated Space and the current request's verified membership.
-/// Set data_scope to "workspace" in KV, capacity and file arguments (including
+/// Calls use the authenticated Space and the current request's verified account and membership.
+/// Set data_scope to "user" or "workspace" in KV, capacity and file arguments (including
 /// stream options). Tables and documents route by definition. Never send user,
 /// Realm, Workspace or Space identifiers as routing arguments.
 interface resources {
     enum model { kv, capacity, tables, documents, files, transaction, batch }
     record reply { status: u16, request-id: string, json: string }
+    /// Check the request's application account, independent of team selection.
+    require-user: func() -> result<_,reply>;
     /// Before using Workspace handles require the host's verified membership.
     /// This call neither selects a tenant nor changes the default Space.
     require-workspace: func() -> result<_,reply>;
