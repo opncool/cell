@@ -2,7 +2,7 @@
 
 A Cell is a service you can deploy on its own. Write an HTTP handler in Rust and compile it to WebAssembly. Your app can call it over HTTP, and AI agents can use the same handler through MCP tools built from your OpenAPI description. Handlers are stateless. To keep data between requests, use [key-value storage, tables, documents, or files](#managed-resources).
 
-This handbook covers the [Cell development kit](https://github.com/opncool/cell-sdk) `v0.8.0`. You can [test the SDK from source](#examples) with Rust and Cargo alone. Running a service locally, packaging it, and deploying it require the Cell CLI.
+This handbook covers the [Cell development kit](https://github.com/opncool/cell-sdk) `v0.9.0`. You can [test the SDK from source](#examples) with Rust and Cargo alone. Running a service locally, packaging it, and deploying it require the Cell CLI.
 
 <a id="first-cell"></a>
 
@@ -28,7 +28,7 @@ curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolch
 export PATH="$HOME/.cargo/bin:$PATH"
 ```
 
-**Match the CLI to the SDK.** This guide covers [v0.8.0](https://github.com/opncool/cell-sdk/releases/tag/v0.8.0). The release includes archives for Apple Silicon, Linux x64 and Windows x64, plus `SHA256SUMS`. If you already have a matching executable on `PATH`, skip the installer. You can also [test the SDK and examples from source](#examples) or [initialize a project from a local checkout](#standalone-project).
+**Match the CLI to the SDK.** This guide covers [v0.9.0](https://github.com/opncool/cell-sdk/releases/tag/v0.9.0). The release includes archives for Apple Silicon, Linux x64 and Windows x64, plus `SHA256SUMS`. If you already have a matching executable on `PATH`, skip the installer. You can also [test the SDK and examples from source](#examples) or [initialize a project from a local checkout](#standalone-project).
 
 **Install a published CLI.** On Apple Silicon, x64 Linux, or WSL2 x64, start here once you have [Git, system build tools, and rustup](#platforms). The commands below select the latest release for a new project. For an existing project, use the version matching its SDK.
 
@@ -574,12 +574,12 @@ The runtime also supplies `CELL_SPACE` and, when the Cell has an access secret, 
 | --- | --- | --- |
 | `limits.max_concurrency` | `64` | Maximum concurrent requests per Cell |
 | `limits.cpu_ms` | `200` | Compute budget in milliseconds, excluding waits for outbound network calls |
-| `limits.wall_ms` | `10000` | Elapsed budget in milliseconds from admission through body read, component loading, execution and response transfer |
+| `limits.wall_ms` | `10000` | Elapsed milliseconds from admission through request body read, loading, execution and buffered response or stream admission |
 | `limits.memory_mib` | `32` | Memory limit in MiB per instance |
 | `limits.max_body_bytes` | `4194304` | Maximum bytes per incoming request body or buffered application response |
 | `limits.max_stream_bytes` | Follows `max_body_bytes` | Maximum cumulative body bytes per [streamed HTTP response](#stream-response) |
 
-Limits must be positive integers. For [hosted HTTP limits](#hosted-http-limits), check the Space Owner's plan. A service that accepts small requests and serves larger downloads can set a separate transfer budget. For example, this local configuration allows 4 MiB requests and buffered responses, and 32 MiB downloads within 30 seconds.
+Limits must be positive integers. For [hosted HTTP limits](#hosted-http-limits), check the Space Owner's plan. A service that accepts small requests and serves larger downloads can set a separate transfer budget. For example, this local configuration allows 4 MiB requests and buffered responses, and 32 MiB downloads. The handler has 30 seconds to prepare the response. A [forwarded HTTP body](#stream-response) has its own time limit.
 
 ```json
 {
@@ -619,7 +619,7 @@ Hosted Cells run in `ephemeral` mode. The Space Owner's plan applies even when a
 | Limit | Free | Pro |
 | --- | ---: | ---: |
 | CPU budget per invocation | 200 ms | 500 ms |
-| Wall time per invocation | 10 s | 30 s |
+| Execution time including stream admission | 10 s | 30 s |
 | Memory per instance | 32 MiB | 64 MiB |
 | Concurrent invocations per Cell per replica | 16 | 64 |
 | Concurrent upstream requests per invocation | 16 | 64 |
@@ -739,7 +739,7 @@ In `invoke --json`, `status` is the outer HTTP status, `business_status` is the 
 
 ## Add user sign-in to a Cell
 
-Version 0.8.0 includes the web and Mini Program SDK in `crates/cell-sdk/js/identity.mjs` and a bookshelf example in `examples/folio`. You can build and package Folio locally. Live sign-in requires a hosted environment with application identity, a bound Realm and a registered sign-in application. Put the matching CLI on your PATH, run `cell login` and deploy the example in your own Space. Replace `reader-demo` with its name throughout.
+Version 0.9.0 includes the web and Mini Program SDK in `crates/cell-sdk/js/identity.mjs` and a bookshelf example in `examples/folio`. You can build and package Folio locally. Live sign-in requires a hosted environment with application identity, a bound Realm and a registered sign-in application. Put the matching CLI on your PATH, run `cell login` and deploy the example in your own Space. Replace `reader-demo` with its name throughout.
 
 ```sh
 cell pack --manifest-dir examples/folio --output folio.tar.gz
@@ -934,6 +934,27 @@ Supply `API_KEY` through your process's secret source. Omit `--cell` for a share
 
 <a id="cloud-commands"></a>
 
+### Connect a custom subdomain
+
+A Space owner can add one HTTPS alias under **Space Settings → General**. Use a dedicated subdomain such as `apps.example.com`. It serves every current and future Cell in the Space at its existing path. For example, `/notes/42` and `/notes/_cell/mcp` work on both hosts. The default address stays available.
+
+1. Enter the subdomain. Copy the generated CNAME target into the DNS record for that name. Use DNS-only mode and keep the CNAME visible. Zone apexes, wildcards and flattened records are unsupported.
+2. Wait for DNS verification and certificate issuance. Use **Check** after changing DNS. HTTPS may be unavailable during initial setup, so use a new subdomain when migrating live traffic. If issuance stalls, check your CAA policy and public access on port 80.
+3. Once active, copy the URLs from the Cell page. Review allowed browser origins and login callbacks separately. Credentials and quotas are shared with the default address.
+
+Keep the CNAME for automatic renewal. Renaming the Space preserves the alias. To disconnect, remove the binding, wait until removal finishes, then delete the DNS record. Rebinding requires a new target.
+
+With Cell CLI v0.9.0, use the same Space ID for each step. After binding, add the returned CNAME before requesting a check. Repeat `get` until the status is `active`.
+
+```sh
+cell space domain bind apps.example.com --space "$SPACE_ID"
+# Add the CNAME at your DNS provider.
+cell space domain check --space "$SPACE_ID"
+cell space domain get --space "$SPACE_ID"
+# To remove, use the binding ID shown by get.
+cell space domain unbind --binding-id "$BINDING_ID" --space "$SPACE_ID"
+```
+
 ### Management commands
 
 | Command after `cell` | Purpose |
@@ -1040,7 +1061,13 @@ cell_sdk::export!(handle);
 
 A P3 `Response` owns a single-use body and no longer implements `Clone`. For a forwarded response, `is_streaming()` is true and `body()` has no buffered bytes. Dropping the response or replacing the body with `with_body` discards the stream. Inbound requests and outbound uploads still use buffered bytes. Use `request.into_body()` to move a request's bytes into an `OutboundRequest` without another allocation.
 
-Use HTTP/1.1 or newer for streaming. Cell returns 505 for an HTTP/1.0 stream because a connection close alone cannot signal truncation reliably. The active transfer counts toward concurrency and `wall_ms`. Idle transfers can time out sooner. A slow reader applies backpressure to the upstream. An interruption, timeout or size violation after headers terminates the transfer. Check for a clean end of the HTTP body and verify a digest when available before using or publishing the result. An initial 200 alone cannot prove completion. Use HTTP for large downloads. MCP collects a single tool result and applies `max_body_bytes` to the response it reads, even when a larger HTTP stream is allowed.
+Use HTTP/1.1 or newer for streaming. Cell returns 505 for an HTTP/1.0 stream because a connection close alone cannot signal truncation reliably. A slow reader applies backpressure to the upstream.
+
+On runtimes with separate transfer timing, `wall_ms` covers request preparation, Wasm execution, upstream headers and stream admission. A forwarded HTTP body then has up to 30 minutes by default. Waiting for data or for the client to read can time out sooner (10 seconds of inactivity by default). Progress does not reset the total transfer timer. The download keeps its concurrency slot until it completes or stops. Finish application work before returning the response. The transfer gives your handler no additional execution time or compute budget.
+
+Earlier runtimes, including 0.8.0, apply `wall_ms` to the entire download. Check the runtime serving your Cell. Clients and proxies can also impose shorter timeouts. The local `cell invoke` command collects the response and defaults to a 30-second client timeout. Set `--timeout-ms` for a longer test or use a streaming HTTP client for large downloads.
+
+An interruption, timeout, size violation or loss of usage authorization after headers terminates the transfer. Check for a clean end of the HTTP body and verify a digest when available before using or publishing the result. An initial 200 alone cannot prove completion. Use HTTP for large downloads. MCP collects a single tool result under the original `wall_ms` and `max_body_bytes` limits.
 
 To exercise the kit example with a local fixture, start `cell dev --manifest-dir examples/fanout --outbound-allow-cidr 127.0.0.1/32`. Set `CURL_CONFIG` and `CELL_BASE` from the printed curl command, with no trailing slash on the base URL. Set `SOURCE_URL` to a loopback HTTP endpoint serving your fixture. Use a matching SDK, CLI and runtime with streaming support.
 
@@ -1055,7 +1082,7 @@ curl --config "$CURL_CONFIG" --fail --get "$CELL_BASE/download" \
 
 Cell provides configuration, standard KV, capacity KV, Tables, Documents and Files. Use `cell_sdk` or the versioned WIT interface in a handler. Use `cell resource` or the Cell API for scripts, debugging and integration tests. Cell supplies the Space context and checks permissions. Read Variables and Secrets by key without duplicating names in `cell.json`. The same code works with local project data and a deployed Space.
 
-`v0.8.0` includes `cell_sdk::config`, `cell_sdk::resources`, asynchronous WIT and `cell resource`. Start with the [working example](#resources-live). Later examples marked as pseudocode illustrate design choices. For exact signatures, use the SDK types for your version.
+`v0.9.0` includes `cell_sdk::config`, `cell_sdk::resources`, asynchronous WIT and `cell resource`. Start with the [working example](#resources-live). Later examples marked as pseudocode illustrate design choices. For exact signatures, use the SDK types for your version.
 
 <a id="resources-live"></a>
 
@@ -1198,7 +1225,7 @@ For failures, inspect `status`, `name`, `message`, `data` and the request ID. A 
 Use separate Spaces for applications that need isolation. The host determines the Space independently of request parameters. The application must still authorize each user to access an order or download an invoice.
 
 ```rust
-// Pseudocode. See the working example above for v0.8.0 signatures.
+// Pseudocode. See the working example above for v0.9.0 signatures.
 use cell_sdk::{config, kv, tables, documents, files};
 
 let state = kv::standard();
@@ -1325,7 +1352,7 @@ Use Tables for structured data with uniqueness or relationship constraints. Reus
 
 #### Declare table names and constraints in Rust
 
-Several shops can share one order table. The `#[table]` macros and typed queries below are **pseudocode**. In v0.8.0, implement `resources::TableModel` with `NAME` and `schema()` to declare the logical table name and JSON schema. See the [working example](#resources-live) and `examples/checkout`.
+Several shops can share one order table. The `#[table]` macros and typed queries below are **pseudocode**. In v0.9.0, implement `resources::TableModel` with `NAME` and `schema()` to declare the logical table name and JSON schema. See the [working example](#resources-live) and `examples/checkout`.
 
 Each index, primary key or unique key can contain **one to four fields**, compared in declaration order. The table itself can have more fields. An empty or five-column key fails creation or migration and leaves an existing definition in effect.
 
@@ -1945,7 +1972,7 @@ A stale write returns a conflict with available version information. A Viewer wh
 
 ### Run the nine checkout scenarios
 
-The scenarios below use the `v0.8.0` source and a matching CLI. For exact calls, use the [SDK, commands and parameters](#resources-live) and `examples/checkout/src/` in that kit.
+The scenarios below use the `v0.9.0` source and a matching CLI. For exact calls, use the [SDK, commands and parameters](#resources-live) and `examples/checkout/src/` in that kit.
 
 Start a [local session](#resources-live) in a fresh copy of the example. Open another terminal in the same directory. Use dedicated test data because changes persist in the project. See `_cell/openapi.json` for the HTTP contract. You can deploy the same source to an isolated Space.
 
@@ -2130,6 +2157,6 @@ Run `cargo test` in your project. Use `cell dev` and `cell invoke` to test HTTP 
 | `429 EGRESS_QUOTA_EXCEEDED` | The Owner's remaining monthly allowance cannot cover this transfer. Check usage and pending reservations with `cell me` as the Owner. |
 | `503 USAGE_UNAVAILABLE` | Cell could not confirm the account's available quota. Check for side effects before retrying a write. |
 | `502 EXECUTION_FAILED` | A `data.reason` of `memory_growth_denied` indicates failed Wasm memory growth. Other causes include a panic or an interrupted stream while collecting an MCP result. |
-| `504 EXECUTION_TIMEOUT` | Check `data.reason`. The value `cpu_budget_exceeded` means the computation budget ran out. The value `wall_timeout` means the total time limit elapsed. An MCP call can report `stream_timeout` while collecting the response. |
+| `504 EXECUTION_TIMEOUT` | Check `data.reason`. The value `cpu_budget_exceeded` means the computation budget ran out. The value `wall_timeout` means the execution time limit elapsed. An MCP call can report `stream_timeout` while collecting the response. |
 
 Before response headers are sent, runtime errors include `x-cell-error` and `x-request-id` headers and a JSON body with `name`, `message` and `data`. Use the error code and request ID for diagnostics. Keep secrets out of logs and bug reports.

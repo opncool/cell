@@ -113,7 +113,7 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 18446744073709551615,
-          "description": "Total request time limit in milliseconds."
+          "description": "Execution time limit in milliseconds, including request input, loading and response preparation. Forwarded HTTP bodies have a separate host time limit on runtimes that support it."
         },
         "memory_mib": {
           "type": "integer",
