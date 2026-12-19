@@ -1,0 +1,117 @@
+{
+  "openapi": "3.1.2",
+  "info": { "title": "Team Docs", "version": "0.1.0" },
+  "servers": [{ "url": ".." }],
+  "security": [{ "Session": [], "Workspace": [] }],
+  "paths": {
+    "/plan": {
+      "get": {
+        "operationId": "team_docs_get_plan",
+        "summary": "Read the team's plan and document quota",
+        "responses": {
+          "200": {
+            "description": "Current plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["workspace_id", "plan", "quota_bytes"],
+                  "properties": {
+                    "workspace_id": { "type": "string", "format": "uuid" },
+                    "plan": { "type": "string", "enum": ["starter", "pro"] },
+                    "quota_bytes": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Sign in to the application." },
+          "403": { "description": "Select a workspace you belong to." }
+        }
+      }
+    },
+    "/document": {
+      "get": {
+        "operationId": "team_docs_get_document",
+        "summary": "Read the shared document in the selected workspace",
+        "responses": {
+          "200": {
+            "description": "The document text, or null if empty",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["text"],
+                  "properties": { "text": { "type": ["string", "null"] } }
+                }
+              }
+            }
+          },
+          "401": { "description": "Sign in to the application." },
+          "403": { "description": "Select a workspace you belong to." }
+        }
+      },
+      "put": {
+        "operationId": "team_docs_save_document",
+        "summary": "Replace the shared document as an owner or editor",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["text"],
+                "properties": { "text": { "type": "string", "maxLength": 32768 } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Document saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["saved"],
+                  "properties": { "saved": { "type": "boolean" } }
+                }
+              }
+            }
+          },
+          "400": { "description": "Send only the text field." },
+          "401": { "description": "Sign in to the application." },
+          "403": { "description": "Write access required." },
+          "413": { "description": "Document exceeds the team's UTF-8 byte quota." }
+        }
+      },
+      "delete": {
+        "operationId": "team_docs_clear_document",
+        "summary": "Delete the shared document as its workspace owner",
+        "responses": {
+          "200": {
+            "description": "Document deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["deleted"],
+                  "properties": { "deleted": { "type": "boolean" } }
+                }
+              }
+            }
+          },
+          "401": { "description": "Sign in to the application." },
+          "403": { "description": "Owner access required." }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "Session": { "type": "apiKey", "in": "header", "name": "X-Cell-Session" },
+      "Workspace": { "type": "apiKey", "in": "header", "name": "X-Cell-Workspace" }
+    }
+  }
+}

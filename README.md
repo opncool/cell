@@ -19,6 +19,10 @@ To use this checkout in a project next to the `cell-sdk` directory, add the foll
 cell-sdk = { path = "../cell-sdk/crates/cell-sdk" }
 ```
 
+## Share documents across teams
+
+[Team Docs](examples/team-docs/README.md) walks through creating two workspaces, inviting a member, switching teams and transferring ownership. Its Wasm handler checks the signed-in user's role and stores each team's document and plan separately. The [JavaScript client](crates/cell-sdk/js/README.md) and [developer guide](docs/development.md#application-workspaces) explain how to use these operations in your own app.
+
 ## Run the greeting service with the CLI
 
 The [shell](bin/cell) and [PowerShell](bin/cell.ps1) launchers download the [CLI release](https://github.com/opncool/cell-sdk/releases) matching [VERSION](VERSION) and verify your archive against [SHA256SUMS](SHA256SUMS). To use a matching local executable, set `CELL_BIN` to its absolute path.

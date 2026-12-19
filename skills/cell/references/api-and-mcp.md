@@ -44,9 +44,10 @@ Account closure requires verification in the last ten minutes. On `REAUTHENTICAT
 ## Pagination & Error Contract
 
 - Resource list endpoints use `Pos` query parameters (`page_index`, `page_size` `1..=100`, comma-separated `order_by=<col>.<asc|desc>`) and return `Paged<T>` (`items`, `page_index`, `page_size`, `total_pages`, `total_items`).
-- Time-series logs (`GET /spaces/{space}/cells/{cell}/logs`) use `start_time`, `end_time`, `request_id`, `limit` (`1..=500`), and `cursor`.
+- Time-series logs (`GET /spaces/{space}/cells/{cell}/logs`) require `log:read` and Space access. Filter by RFC 3339 `start_time` and `end_time`, exact `request_id`, `kind` (`runtime` or `business`), positive `version_seq`, and `errors_only=true` (HTTP 4xx/5xx, platform errors and stderr). Use `limit` (1–500) and pass `next_cursor` as `cursor` with unchanged filters.
+- Use the response's `x-request-id` to correlate runtime events with Wasm stdout and stderr. Each stream produces at most one business event per invocation. Output beyond 2048 bytes per stream, invalid UTF-8 and recognized secrets are replaced with a notice. Keep private data out of logs. Space viewers can read business messages. A missing version means the serving manifest predates version tracking.
 - Configuration PUT/DELETE and Cell settings PATCH use `expected_version` from the current metadata. Use 0 to create a new configuration key. Stale writes return 409 `RESOURCE_MODIFIED` without replacing the current value; refresh and decide before retrying. MCP `env_set`, `env_delete` and `cell_update_settings` use the same revision field.
-- Empty log results differ from 503 `LOGS_UNAVAILABLE`; logs are isolated by stable Space identity even after name reuse.
+- Empty log results differ from 503 `LOGS_UNAVAILABLE`. Stable Space and Cell IDs isolate logs across name reuse.
 - Deployment receipts check declared names against the Space and target Cell configuration at publication. Cell details recheck the active release. If the check is unavailable, the API returns 503 `CONFIG_CHECK_UNAVAILABLE` before allocating a new release. See [deployment and configuration](development.md#cloud) for `missing_secrets`.
 - Errors return `{ "name": "<MACHINE_CODE>", "message": "...", "data": ... }` with `x-request-id`.
 - Write endpoints `POST /spaces`, `POST /spaces/{space}/cells`, and `POST /spaces/{space}/cells/{cell}/releases` accept `Idempotency-Key`.

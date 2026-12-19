@@ -4,7 +4,7 @@
 
 A Cell is a service you can deploy on its own. Write an HTTP handler in Rust and compile it to WebAssembly. Your app can call it over HTTP, and AI agents can use the same handler through MCP tools built from your OpenAPI description. Handlers are stateless. To keep data between requests, use [key-value storage, tables, documents, or files](#managed-resources).
 
-This handbook covers the [Cell development kit](https://github.com/opncool/cell-sdk) `v0.9.0`. You can [test the SDK from source](#examples) with Rust and Cargo alone. Running a service locally, packaging it, and deploying it require the Cell CLI.
+This handbook covers the [Cell development kit](https://github.com/opncool/cell-sdk) `v0.10.0`. You can [test the SDK from source](#examples) with Rust and Cargo alone. Running a service locally, packaging it, and deploying it require the Cell CLI.
 
 <a id="first-cell"></a>
 
@@ -30,7 +30,7 @@ curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolch
 export PATH="$HOME/.cargo/bin:$PATH"
 ```
 
-**Match the CLI to the SDK.** This guide covers [v0.9.0](https://github.com/opncool/cell-sdk/releases/tag/v0.9.0). The release includes archives for Apple Silicon, Linux x64 and Windows x64, plus `SHA256SUMS`. If you already have a matching executable on `PATH`, skip the installer. You can also [test the SDK and examples from source](#examples) or [initialize a project from a local checkout](#standalone-project).
+**Match the CLI to the SDK.** This guide covers [v0.10.0](https://github.com/opncool/cell-sdk/releases/tag/v0.10.0). The release includes archives for Apple Silicon, Linux x64 and Windows x64, plus `SHA256SUMS`. If you already have a matching executable on `PATH`, skip the installer. You can also [test the SDK and examples from source](#examples) or [initialize a project from a local checkout](#standalone-project).
 
 **Install a published CLI.** On Apple Silicon, x64 Linux, or WSL2 x64, start here once you have [Git, system build tools, and rustup](#platforms). The commands below select the latest release for a new project. For an existing project, use the version matching its SDK.
 
@@ -741,7 +741,7 @@ In `invoke --json`, `status` is the outer HTTP status, `business_status` is the 
 
 ## Add user sign-in to a Cell
 
-Version 0.9.0 includes the web and Mini Program SDK in `crates/cell-sdk/js/identity.mjs` and a bookshelf example in `examples/folio`. You can build and package Folio locally. Live sign-in requires a hosted environment with application identity, a bound Realm and a registered sign-in application. Put the matching CLI on your PATH, run `cell login` and deploy the example in your own Space. Replace `reader-demo` with its name throughout.
+Version 0.10.0 includes the web and Mini Program SDK in `crates/cell-sdk/js/identity.mjs` and a bookshelf example in `examples/folio`. You can build and package Folio locally. Live sign-in requires a hosted environment with application identity, a bound Realm and a registered sign-in application. Put the matching CLI on your PATH, run `cell login` and deploy the example in your own Space. Replace `reader-demo` with its name throughout.
 
 ```sh
 cell pack --manifest-dir examples/folio --output folio.tar.gz
@@ -806,23 +806,68 @@ Folio sets `auth: "public"` locally in `cell.json`. Hosted Cells default to priv
 In Rust, `req.user()` returns `None` when signed out. Private endpoints should return 401. For signed-in readers, scope data by both `user.realm_id` and `user.id`. The field `user.application_id` identifies the sign-in instance. Check object-level permissions in your handler. The runtime keeps the raw session private. Responses to calls carrying an application session use `Cache-Control: private, no-store`. For 3xx responses the runtime strips `Location` to avoid forwarding session headers elsewhere. For navigation, return data and let the client make a separate request to an authorized target.
 
 ```js
-// After signing back in, the family creator uses a fresh UUID for each write.
-await reader.auth("workspace", {
-  action: "create", workspace_id: familyId, name: "Family", operation_id: createId,
+const family = await reader.workspaces.create({ name: "Family" })
+const familyId = family.workspace_id
+const invite = await reader.workspaces.invite(familyId, {
+  role: "editor", expected_version: family.version,
 })
-const invite = await reader.auth("workspace", {
-  action: "invite", workspace_id: familyId, role: "editor", operation_id: inviteId,
-})
-// Securely share the single-use invitation with another signed-in reader.
-await otherReader.auth("workspace", {
-  action: "accept", secret: invite.secret, operation_id: acceptId,
-})
+// Privately deliver the invitation to another signed-in reader.
+await otherReader.workspaces.accept(invite.secret)
 await otherReader.request("folio", "/family", {
   workspace: familyId, method: "PUT", data: { text: "Family reading list" },
 })
 ```
 
 The runtime verifies current workspace membership for family requests. Read the verified `(id, role)` from `user.workspace`. Owners and Editors can write. Viewers have read-only access. Check that the next call respects a downgrade or removal. Application Workspace permissions are separate from platform Space roles.
+
+<a id="application-workspaces"></a>
+### Application Workspaces
+
+A Space hosts Cells and resources. A Workspace groups application users in a Realm. Users can sign in before they create or join a Workspace. Different Spaces bound to the same Realm can share memberships. Each Space still has its own resources. Realm administration, Space access and Workspace roles are separate permissions.
+
+Both the web client and the Mini Program client expose `workspaces`. To use an existing authenticated transport, pass its `auth(action, body)` function to `workspaceClient`. See the [JavaScript types](https://github.com/opncool/cell-sdk/blob/main/crates/cell-sdk/js/identity.d.mts) and [Team Docs walkthrough](https://github.com/opncool/cell-sdk/tree/main/examples/team-docs).
+
+```js
+const ws = reader.workspaces
+const team = await ws.create({ name: "Studio", description: "Illustration team" })
+const id = team.workspace_id
+const edited = await ws.update(id, {
+  name: "Studio", description: "Design and illustration", expected_version: team.version,
+})
+const { secret } = await ws.invite(id, { role: "editor", expected_version: edited.version })
+
+// Deliver the secret privately. Show the preview and ask the recipient to confirm.
+const incoming = await otherReader.workspaces.preview(secret)
+await otherReader.workspaces.accept(secret)
+const current = await ws.get(id)
+// In the owner's session, select and confirm the intended member from the roster.
+const roster = await ws.members(id)
+const recipient = roster.items.find(member => member.account_id === selectedAccountId)
+if (!recipient || recipient.role === "owner") throw new Error("Select a team member")
+await ws.transfer(id, recipient.account_id, { expected_version: current.version })
+
+// The recipient confirms in their own session.
+const pending = await otherReader.workspaces.get(incoming.workspace_id)
+await otherReader.workspaces.acceptTransfer(id, pending.transfer.id, {
+  expected_version: pending.version,
+})
+```
+
+For direct clients, POST the action in the JSON body to `/applications/{space}/auth/workspace` using the application session. The URL selects the hosting Space by name. Use `workspace_id` for the team. Names may repeat and change. The UUID remains stable. The SDK generates a new UUID for creation and an `operation_id` for each write. Except for `create`, `accept` and `close`, every write requires the current Workspace `version` as `expected_version`. Members, invitations, transfers and profile changes all advance that version. When retrying the same operation, keep the same IDs and input. Refresh the record on a version conflict and review the change before submitting again.
+
+| Action | Who and how |
+| --- | --- |
+| `list`, `get`, `members` | Members can list their teams and read the selected team and its members. Lists support zero-based page indexes. |
+| `create`, `update` | A signed-in user becomes the sole Owner on creation. The Owner edits the name and optional description (up to 1,024 UTF-8 bytes). Supply the current `version` as `expected_version` on update. |
+| `invite`, `invite_history`, `revoke` | The Owner issues a one-use Editor or Viewer invitation, valid for 24 hours by default. Only creation returns the secret. History includes pending, used, expired and revoked invitations, recipient and timing when available. |
+| `preview`, `accept` | A user in the same Realm reviews and accepts the invitation with its secret. |
+| `change`, `remove`, `leave` | The Owner manages other members by `account_id`. Members can leave. |
+| `transfer`, `cancel_transfer`, `accept_transfer` | The Owner selects a current member by `account_id`. The Owner can cancel, or the recipient can accept within 24 hours. Use `offer_id` from `transfer.id` for either action. All three require the current `version`. On acceptance the former Owner becomes an Editor. |
+| `delete`, `close` | Require explicit confirmation with `confirm: true`. An Owner must transfer or delete each owned team before closing their account, including resolution of frozen teams with the Realm administrator. |
+
+Use the verified `user.realm_id` and `user.workspace.id` for document keys and plan or quota lookups. Authorize every operation using the current role. Team Docs lets Viewers read and requires Editor or Owner to write. Your application sets quotas, enforces subscriptions and decides when to erase business data. Leaving or deleting a Workspace does not erase its documents automatically.
+
+In **App identity → Workspaces**, a Realm administrator can inspect membership, invitation history and transfer status. Freezing a Workspace blocks its use, cancels an outstanding transfer and revokes pending invitations. Restoration rechecks membership on the next request. Issue fresh invitations where needed. Both changes require a reason and appear in Audit.
 
 ### HTTP clients and failure handling
 
@@ -833,7 +878,7 @@ Custom clients POST JSON to `/applications/{space}/auth/{action}`. SDK clients c
 | `applications`, `start` | List instances using `binding_id` or the default binding. Start with `application_id`. For web sign-in include the registered Origin and `redirect_uri`. Save the returned `binding_id`, `binding` and `state`. |
 | `complete` | Use the same target, instance, origin and callback, the three saved fields and the single-use `code`. Read `account` and `session_token` from the result. |
 | `account`, `profile`, `sessions` | Send `X-Cell-Session` to fetch your account, update your display profile or page through sessions. Use the same header on service calls and add `X-Cell-Workspace` when membership is required. |
-| `workspace` | Body actions include `list`, `members`, `create`, `invite`, `accept`, `change` and `remove`. Role changes take `workspace_id`, `account_id`, `role` and `operation_id`. Workspace deletion and account closure also require `confirm: true`. |
+| `workspace` | Body actions include `list`, `members`, `create`, `invite`, `accept`, `change` and `remove`. Role changes take `workspace_id`, `account_id`, `role`, `expected_version` and `operation_id`. Workspace deletion and account closure also require `confirm: true`. |
 | `unbind`, `revoke` | Include an operation UUID to unlink an `identity_id`. Revocation targets the current session by default or another session of yours identified by `session_id`. Confirm success only when `status=confirmed` and `revoked=true`. |
 
 Sign in again after an authentication endpoint returns 401. A service 401 may also indicate a private access secret or workspace restriction. Check the session using `account`. For 403, check bindings and permissions. On 202 or `OPERATION_PENDING`, retain the operation ID and verify the outcome. Slow down on 429 and recheck later on 503. Avoid replaying writes with uncertain outcomes. For platform management operations, run `cell operation <UUID> --json` using a valid session for the same account. CLI logout clears local credentials first and exits nonzero when remote revocation remains unconfirmed.
@@ -946,7 +991,7 @@ A Space owner can add one HTTPS alias under **Space Settings → General**. Use 
 
 Keep the CNAME for automatic renewal. Renaming the Space preserves the alias. To disconnect, remove the binding, wait until removal finishes, then delete the DNS record. Rebinding requires a new target.
 
-With Cell CLI v0.9.0, use the same Space ID for each step. After binding, add the returned CNAME before requesting a check. Repeat `get` until the status is `active`.
+With Cell CLI v0.10.0, use the same Space ID for each step. After binding, add the returned CNAME before requesting a check. Repeat `get` until the status is `active`.
 
 ```sh
 cell space domain bind apps.example.com --space "$SPACE_ID"
@@ -1084,7 +1129,7 @@ curl --config "$CURL_CONFIG" --fail --get "$CELL_BASE/download" \
 
 Cell provides configuration, standard KV, capacity KV, Tables, Documents and Files. Use `cell_sdk` or the versioned WIT interface in a handler. Use `cell resource` or the Cell API for scripts, debugging and integration tests. Cell supplies the Space context and checks permissions. Read Variables and Secrets by key without duplicating names in `cell.json`. The same code works with local project data and a deployed Space.
 
-`v0.9.0` includes `cell_sdk::config`, `cell_sdk::resources`, asynchronous WIT and `cell resource`. Start with the [working example](#resources-live). Later examples marked as pseudocode illustrate design choices. For exact signatures, use the SDK types for your version.
+`v0.10.0` includes `cell_sdk::config`, `cell_sdk::resources`, asynchronous WIT and `cell resource`. Start with the [working example](#resources-live). Later examples marked as pseudocode illustrate design choices. For exact signatures, use the SDK types for your version.
 
 <a id="resources-live"></a>
 
@@ -1227,7 +1272,7 @@ For failures, inspect `status`, `name`, `message`, `data` and the request ID. A 
 Use separate Spaces for applications that need isolation. The host determines the Space independently of request parameters. The application must still authorize each user to access an order or download an invoice.
 
 ```rust
-// Pseudocode. See the working example above for v0.9.0 signatures.
+// Pseudocode. See the working example above for v0.10.0 signatures.
 use cell_sdk::{config, kv, tables, documents, files};
 
 let state = kv::standard();
@@ -1354,7 +1399,7 @@ Use Tables for structured data with uniqueness or relationship constraints. Reus
 
 #### Declare table names and constraints in Rust
 
-Several shops can share one order table. The `#[table]` macros and typed queries below are **pseudocode**. In v0.9.0, implement `resources::TableModel` with `NAME` and `schema()` to declare the logical table name and JSON schema. See the [working example](#resources-live) and `examples/checkout`.
+Several shops can share one order table. The `#[table]` macros and typed queries below are **pseudocode**. In v0.10.0, implement `resources::TableModel` with `NAME` and `schema()` to declare the logical table name and JSON schema. See the [working example](#resources-live) and `examples/checkout`.
 
 Each index, primary key or unique key can contain **one to four fields**, compared in declaration order. The table itself can have more fields. An empty or five-column key fails creation or migration and leaves an existing definition in effect.
 
@@ -1974,7 +2019,7 @@ A stale write returns a conflict with available version information. A Viewer wh
 
 ### Run the nine checkout scenarios
 
-The scenarios below use the `v0.9.0` source and a matching CLI. For exact calls, use the [SDK, commands and parameters](#resources-live) and `examples/checkout/src/` in that kit.
+The scenarios below use the `v0.10.0` source and a matching CLI. For exact calls, use the [SDK, commands and parameters](#resources-live) and `examples/checkout/src/` in that kit.
 
 Start a [local session](#resources-live) in a fresh copy of the example. Open another terminal in the same directory. Use dedicated test data because changes persist in the project. See `_cell/openapi.json` for the HTTP contract. You can deploy the same source to an isolated Space.
 

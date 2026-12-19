@@ -26,10 +26,10 @@ function endpoints({ api = "https://api.cell.cool", runtime, space }) {
 function fail(status, body, requestId) {
   const error = new Error("Cell request failed")
   error.status = status
-  error.code = body?.error?.name || body?.name
+  error.code = body?.name
   error.requestId = requestId
   error.operationId = body?.data?.operation_id
-  if (error.code === "OWNERSHIP_BLOCKED") error.spaces = body?.data?.spaces
+  if (error.code === "OWNERSHIP_BLOCKED") error.workspaces = body?.data?.workspaces
   throw error
 }
 function checkReceipt(status, body, revoke) {
@@ -105,7 +105,7 @@ export function miniProgram(config, wx) {
     session = undefined
     if (old) return auth("revoke", data, old)
   }
-  return {
+  const client = {
     login() {
       if (!loginPromise) {
         const attempt = exchange(generation).finally(() => {
@@ -128,6 +128,8 @@ export function miniProgram(config, wx) {
     },
     logout: () => logout(),
   }
+  client.workspaces = workspaceClient(client.auth, config)
+  return client
 }
 
 // Web adapter for a trusted same-origin server. mount behind POST, without CORS.
@@ -219,7 +221,146 @@ export function webHandler(config, transport = fetch) {
       }
       return respond(result)
     } catch (error) {
-      return respond({ code: error.code, operation_id: error.operationId, spaces: error.spaces }, error.status || (error instanceof SyntaxError ? 400 : 502))
+      return respond({ code: error.code, operation_id: error.operationId, workspaces: error.workspaces }, error.status || (error instanceof SyntaxError ? 400 : 502))
     }
+  }
+}
+
+// Browser companion to webHandler. Post only to the application's own origin.
+// The browser supplies the HttpOnly cookies and the server checks origin and intent.
+export function webClient(path, transport = fetch) {
+  if (typeof path !== "string" || !/^\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(path))
+    throw new Error("Expected a same-origin handler path")
+  async function send(body) {
+    const res = await transport(path, {
+      method: "POST", credentials: "same-origin", redirect: "error",
+      headers: { "content-type": "application/json", "x-cell-intent": "app" },
+      body: JSON.stringify(body), signal: AbortSignal.timeout(15000),
+    })
+    const result = await res.json()
+    if (res.status === 202 && result?.code === "OPERATION_PENDING")
+      checkReceipt(res.status, result)
+    if (!res.ok) fail(res.status, { name: result?.code, data: result }, res.headers.get("x-request-id"))
+    return result
+  }
+  const auth = (action, data = {}) => send({ action, data })
+  return {
+    auth, workspaces: workspaceClient(auth),
+    request: (cell, path, { method = "GET", data, workspace } = {}) =>
+      send({ action: "request", cell, path, method, data, workspace }),
+    logout: () => auth("revoke"),
+  }
+}
+
+const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i
+function id(value) {
+  if (typeof value !== "string" || !uuid.test(value) || value === "00000000-0000-0000-0000-000000000000")
+    throw new TypeError("Expected a nonzero UUID")
+  return value
+}
+function integer(value, min = 0, max = Number.MAX_SAFE_INTEGER) {
+  if (!Number.isSafeInteger(value) || value < min || value > max) throw new RangeError("Invalid integer")
+  return value
+}
+function assignable(role) {
+  if (role !== "editor" && role !== "viewer") throw new TypeError("Expected editor or viewer")
+  return role
+}
+const orders = {
+  list: ["name", "created_at", "updated_at", "workspace_id"],
+  members: ["account_id", "role", "joined_at"],
+  invite_history: ["id", "role", "status", "creator_name", "created_at", "expires_at"],
+}
+
+// Both adapters reuse auth("workspace", command). The selected workspace is
+// always an explicit argument so overlapping requests cannot change teams.
+export function workspaceClient(auth, { randomUUID = () => {
+  if (!globalThis.crypto?.randomUUID) throw new Error("Provide a secure randomUUID function or explicit IDs")
+  return globalThis.crypto.randomUUID()
+} } = {}) {
+  const read = (action, data) => auth("workspace", { action, ...data })
+  async function page(action, data, { page_index = 0, page_size = 20, order_by = [] } = {}) {
+    const seen = new Set()
+    integer(page_index)
+    integer(page_size, 1, 100)
+    if (!Array.isArray(order_by)) throw new TypeError("Expected an order_by array")
+    for (const item of order_by) {
+      const field = typeof item === "string" && /^(\w+)\.(asc|desc)$/.exec(item)?.[1]
+      if (!orders[action].includes(field) || seen.has(field)) throw new TypeError("Invalid order_by")
+      seen.add(field)
+    }
+    const result = await read(action, { ...data, page_index, page_size, order_by })
+    if (!Array.isArray(result?.items) || result.page_index !== page_index ||
+        result.page_size !== page_size || integer(result.total_pages) !== Math.ceil(integer(result.total_items) / page_size) ||
+        result.items.length !== Math.max(0, Math.min(page_size, result.total_items - page_index * page_size)))
+      throw new Error("Invalid workspace page")
+    return result
+  }
+  async function write(action, data, { operation_id = randomUUID() } = {}) {
+    id(operation_id)
+    try {
+      const result = await read(action, { ...data, operation_id })
+      return { ...result, operation_id }
+    } catch (error) {
+      // A lost reply is not a reason to send another write with a fresh ID.
+      if (error instanceof Error && Object.isExtensible(error)) {
+        error.operationId ??= operation_id
+        error.workspaceId ??= data.workspace_id
+      }
+      throw error
+    }
+  }
+  function versioned(action, data, options) {
+    const expected_version = integer(options?.expected_version, 1)
+    return write(action, { ...data, expected_version }, options)
+  }
+  return {
+    list: options => page("list", {}, options),
+    async get(workspaceId) {
+      return read("get", { workspace_id: id(workspaceId) })
+    },
+    async create({ name, description, workspace_id = randomUUID(), operation_id }) {
+      return write("create", { name, description, workspace_id: id(workspace_id) }, { operation_id })
+    },
+    async update(workspaceId, { name, description, ...options }) {
+      return versioned("update", { workspace_id: id(workspaceId), name, description }, options)
+    },
+    async members(workspaceId, options) {
+      return page("members", { workspace_id: id(workspaceId) }, options)
+    },
+    async inviteHistory(workspaceId, options) {
+      return page("invite_history", { workspace_id: id(workspaceId) }, options)
+    },
+    async invite(workspaceId, { role, expires_in_secs, ...options }) {
+      if (expires_in_secs !== undefined) integer(expires_in_secs, 1, 604800)
+      return versioned("invite", { workspace_id: id(workspaceId), role: assignable(role), expires_in_secs }, options)
+    },
+    async revokeInvite(workspaceId, inviteId, options) {
+      return versioned("revoke", { workspace_id: id(workspaceId), invite_id: id(inviteId) }, options)
+    },
+    preview: secret => read("preview", { secret }),
+    accept: (secret, options) => write("accept", { secret }, options),
+    async changeRole(workspaceId, accountId, role, options) {
+      return versioned("change", { workspace_id: id(workspaceId), account_id: id(accountId), role: assignable(role) }, options)
+    },
+    async remove(workspaceId, accountId, options) {
+      return versioned("remove", { workspace_id: id(workspaceId), account_id: id(accountId) }, options)
+    },
+    async leave(workspaceId, options) {
+      return versioned("leave", { workspace_id: id(workspaceId) }, options)
+    },
+    async transfer(workspaceId, accountId, options) {
+      return versioned("transfer", { workspace_id: id(workspaceId), account_id: id(accountId) }, options)
+    },
+    async acceptTransfer(workspaceId, offerId, options) {
+      return versioned("accept_transfer", { workspace_id: id(workspaceId), offer_id: id(offerId) }, options)
+    },
+    async cancelTransfer(workspaceId, offerId, options) {
+      return versioned("cancel_transfer", { workspace_id: id(workspaceId), offer_id: id(offerId) }, options)
+    },
+    async delete(workspaceId, options) {
+      if (options?.confirm !== true) throw new TypeError("Workspace deletion requires confirm: true")
+      return versioned("delete", { workspace_id: id(workspaceId), confirm: true }, options)
+    },
   }
 }

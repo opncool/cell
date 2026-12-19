@@ -9,4 +9,5 @@ exclude = [
     "examples/city-guide",
     "examples/checkout",
     "examples/folio",
+    "examples/team-docs",
 ]

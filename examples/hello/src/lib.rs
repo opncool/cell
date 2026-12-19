@@ -99,6 +99,10 @@ async fn handle(req: Request) -> Response {
                 .ok()
                 .filter(|code| (100..=599).contains(code))
                 .unwrap_or(400);
+            println!("Returning status {code}");
+            if code >= 400 {
+                eprintln!("Requested an error response");
+            }
             Response::json(
                 code,
                 &StatusBody {

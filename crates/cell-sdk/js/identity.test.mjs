@@ -1,6 +1,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { miniProgram, webHandler } from "./identity.mjs"
+import { miniProgram, webHandler, webClient, workspaceClient } from "./identity.mjs"
 const binding = "998a9312-55b1-415f-9230-037c82315e37"
 const session = binding + "." + "a".repeat(43)
 const config = { space: "folio", origin: "https://reader.example", applicationId: binding,
@@ -167,4 +167,169 @@ test("Web flow limits applications, pins the selected instance, validates rotate
   assert.equal(callback.status, 502)
   assert.equal(callback.headers.getSetCookie().length, 1)
   assert.match(callback.headers.get("set-cookie"), /_flow=;.*Max-Age=0/)
+})
+
+test("workspace creation exposes stable IDs on a lost reply without retrying", async () => {
+  const sent = []
+  const teams = workspaceClient(async (action, data) => {
+    assert.equal(action, "workspace")
+    sent.push(data)
+    if (sent.length === 1) throw new Error("No reply")
+    return { workspace_id: data.workspace_id, version: 1, name: data.name }
+  })
+  const input = { name: "Team", description: "Winter release" }
+  const error = await teams.create(input).catch(e => e)
+  assert.equal(sent.length, 1)
+  assert.equal(error.workspaceId, sent[0].workspace_id)
+  assert.equal(error.operationId, sent[0].operation_id)
+  assert.notEqual(error.operationId, error.workspaceId)
+  const result = await teams.create({ ...input, workspace_id: error.workspaceId, operation_id: error.operationId })
+  assert.deepEqual(sent[0], sent[1])
+  assert.ok(!("expected_version" in sent[0]))
+  assert.equal(result.workspace_id, error.workspaceId)
+  assert.equal(result.operation_id, error.operationId)
+  assert.notEqual((await teams.create(input)).workspace_id, result.workspace_id)
+})
+
+test("workspace actions use explicit scopes, roles and version guards", async () => {
+  const id = crypto.randomUUID(), actor = crypto.randomUUID(), offer = crypto.randomUUID()
+  const sent = []
+  const teams = workspaceClient(async (_, body) => { sent.push(body); return {} })
+  const guard = { expected_version: 4 }
+  await teams.get(id)
+  await teams.update(id, { ...guard, name: "Renamed", description: null })
+  await teams.invite(id, { ...guard, role: "editor", expires_in_secs: 3600 })
+  await teams.revokeInvite(id, offer, guard)
+  await teams.changeRole(id, actor, "viewer", guard)
+  await teams.remove(id, actor, guard)
+  await teams.transfer(id, actor, guard)
+  await teams.cancelTransfer(id, offer, guard)
+  await teams.acceptTransfer(id, offer, guard)
+  await teams.leave(id, guard)
+  await teams.delete(id, { ...guard, confirm: true })
+  assert.deepEqual(sent.map(d => d.action), [
+    "get", "update", "invite", "revoke", "change", "remove", "transfer",
+    "cancel_transfer", "accept_transfer", "leave", "delete",
+  ])
+  assert.ok(sent.every(d => d.workspace_id === id))
+  assert.ok(!sent[0].operation_id)
+  assert.equal(new Set(sent.slice(1).map(d => d.operation_id)).size, 10)
+  assert.equal(sent[1].description, null)
+  assert.equal(sent[2].expires_in_secs, 3600)
+  assert.equal(sent[3].invite_id, offer)
+  assert.equal(sent[4].role, "viewer")
+  assert.ok(sent.slice(1).every(d => d.expected_version === guard.expected_version))
+  assert.equal(sent[6].account_id, actor)
+  assert.equal(sent[8].offer_id, offer)
+  assert.equal(sent.at(-1).confirm, true)
+  await teams.preview("one-time")
+  await teams.accept("one-time")
+  assert.equal(sent.at(-1).secret, "one-time")
+  assert.ok(!("expected_version" in sent.at(-1)))
+  assert.equal(sent.at(-2).action, "preview")
+  const count = sent.length
+  for (const invalid of [
+    teams.changeRole(id, actor, "owner", guard), teams.invite(id, { ...guard, role: "owner" }),
+    teams.invite(id, { ...guard, role: "viewer", expires_in_secs: 0 }),
+    teams.get(""), teams.create({ name: "Invalid", operation_id: "wrong" }),
+    teams.update(id, { name: "Missing version" }), teams.invite(id, { role: "editor" }),
+    teams.revokeInvite(id, offer), teams.changeRole(id, actor, "viewer"), teams.remove(id, actor),
+    teams.transfer(id, actor), teams.acceptTransfer(id, offer, { expected_version: 1.5 }),
+    teams.cancelTransfer(id, offer), teams.leave(id), teams.delete(id, { confirm: true }),
+    teams.delete(id, guard), teams.delete(id, { ...guard, confirm: "true" }),
+  ]) await assert.rejects(invalid)
+  assert.equal(sent.length, count)
+})
+
+test("workspace paging preserves field order, scope and exact page counts", async () => {
+  const requests = []
+  const teams = workspaceClient(async (_, data) => {
+    requests.push(data)
+    return { items: [], page_index: data.page_index, page_size: data.page_size, total_items: 0, total_pages: 0 }
+  })
+  await teams.list({ page_size: 5, page_index: 1, order_by: ["name.asc", "workspace_id.desc"] })
+  await teams.members(binding, { order_by: ["role.desc"] })
+  await teams.inviteHistory(binding, { order_by: ["status.asc", "expires_at.desc"] })
+  assert.deepEqual(requests[0], { action: "list", page_index: 1, page_size: 5, order_by: ["name.asc", "workspace_id.desc"] })
+  assert.deepEqual(requests[2], {
+    action: "invite_history", workspace_id: binding, page_index: 0, page_size: 20,
+    order_by: ["status.asc", "expires_at.desc"],
+  })
+  for (const params of [{ page_index: 2 ** 53 }, { page_size: 101 }, { page_size: -1 }, { order_by: "name.asc" },
+    { order_by: ["id.asc"] }, { order_by: ["role.desc"] }, { order_by: ["name.asc", "name.desc"] }, { order_by: ["name.other"] }])
+    await assert.rejects(teams.list(params))
+  assert.equal(requests.length, 3)
+  for (const total_items of [2 ** 53, 1]) {
+    const broken = workspaceClient(async () => ({
+      items: [], page_index: 0, page_size: 20, total_items, total_pages: Math.ceil(total_items / 20),
+    }))
+    await assert.rejects(broken.list())
+  }
+})
+
+const blockers = [{ workspace_id: binding, name: "Studio", status: "active", version: 1 }]
+
+test("Mini Program workspace calls reuse the app session and optional UUID source", async () => {
+  const ids = [crypto.randomUUID(), crypto.randomUUID()]
+  const client = miniProgram({ ...config, randomUUID: () => ids.shift() }, {
+    login: ({ success }) => success({ code: "once" }),
+    request({ url, success, header, data }) {
+      if (url.endsWith("/workspace")) {
+        assert.equal(header["X-Cell-Session"], session)
+        if (data.action === "create") return success({ statusCode: 200, data: { workspace_id: data.workspace_id } })
+        return success({ statusCode: 409, data: {
+          name: "OWNERSHIP_BLOCKED", data: { workspaces: blockers },
+        } })
+      }
+      success({ statusCode: 200, data: { binding_id: binding, session_token: session } })
+    },
+  })
+  const [workspace_id, operation_id] = ids
+  await client.login()
+  assert.deepEqual(await client.workspaces.create({ name: "Studio" }), { workspace_id, operation_id })
+  await assert.rejects(client.auth("workspace", { action: "close", operation_id: crypto.randomUUID(), confirm: true }), {
+    workspaces: blockers,
+  })
+})
+
+test("Web workspace client uses the same-origin handler and retains safe ownership blockers", async () => {
+  const key = "__Host-cell_app_folio_" + binding + "=" + session
+  const handle = webHandler(config, async (url, options) => {
+    assert.equal(options.headers["x-cell-session"], session)
+    if (url.endsWith("/document")) {
+      assert.equal(options.headers["x-cell-workspace"], binding)
+      return Response.json({ text: "Shared" })
+    }
+    const op = JSON.parse(options.body)
+    if (op.action === "invite") {
+      assert.equal(op.role, "editor")
+      assert.equal(op.expected_version, 1)
+      return Response.json({
+        workspace_id: op.workspace_id, version: 2,
+        invite: { workspace_id: op.workspace_id, created_by: binding }, secret: "once",
+      })
+    }
+    return Response.json({ name: "OWNERSHIP_BLOCKED", data: {
+      workspaces: blockers,
+    } }, { status: 409, headers: { "x-request-id": "check" } })
+  })
+  const client = webClient("/api/auth", (path, options) => {
+    assert.equal(path, "/api/auth")
+    assert.equal(options.redirect, "error")
+    assert.equal(options.credentials, "same-origin")
+    return handle(new Request(config.origin + path, {
+      ...options, headers: { ...options.headers, origin: config.origin, cookie: key },
+    }))
+  })
+  for (const path of ["//elsewhere.example", "/../path", "/bad\\path", "https://reader.example/"])
+    assert.throws(() => webClient(path))
+  const invite = await client.workspaces.invite(binding, { role: "editor", expected_version: 1 })
+  assert.equal(invite.version, 2)
+  assert.equal(invite.invite.workspace_id, binding)
+  assert.equal(invite.secret, "once")
+  assert.deepEqual(await client.request("team-docs", "/document", { workspace: binding }), { text: "Shared" })
+  await assert.rejects(client.auth("workspace", { action: "close", operation_id: crypto.randomUUID(), confirm: true }), {
+    code: "OWNERSHIP_BLOCKED", status: 409, requestId: "check",
+    workspaces: blockers,
+  })
 })
